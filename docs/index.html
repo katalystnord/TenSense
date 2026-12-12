@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TenSense: open testing software for any universal testing machine</title>
+<meta name="description" content="Tension, compression and bending tests analysed by named ISO procedures, from any machine's export. Free and open source under LGPL-2.1-or-later.">
+<link rel="preload" href="assets/fonts/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face {
+    font-family: 'IBM Plex Sans'; font-style: normal; font-display: swap; font-weight: 100 700;
+    src: url(assets/fonts/ibm-plex-sans-latin-ext-wght-normal.woff2) format('woff2-variations');
+    unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+  }
+  @font-face {
+    font-family: 'IBM Plex Sans'; font-style: italic; font-display: swap; font-weight: 100 700;
+    src: url(assets/fonts/ibm-plex-sans-latin-ext-wght-italic.woff2) format('woff2-variations');
+    unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+  }
+  @font-face {
+    font-family: 'IBM Plex Sans'; font-style: normal; font-display: swap; font-weight: 100 700;
+    src: url(assets/fonts/ibm-plex-sans-latin-wght-normal.woff2) format('woff2-variations');
+    unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  }
+  @font-face {
+    font-family: 'IBM Plex Sans'; font-style: italic; font-display: swap; font-weight: 100 700;
+    src: url(assets/fonts/ibm-plex-sans-latin-wght-italic.woff2) format('woff2-variations');
+    unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  }
+
+  /* The colours of the program's own chart: the curve's blue, and the
+     orange of the box that says how far a result meets its standard. */
+  :root {
+    --paper: #fbfbf9;
+    --card: #ffffff;
+    --ink: #1d232a;
+    --muted: #4f5862;
+    --line: #dfe2e5;
+    --blue: #2f5596;
+    --orange: #b8650f;
+    --orange-soft: #fdf6ee;
+    --code-bg: #f1f2f3;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 17px/1.6 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  a { color: var(--blue); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+  header.top { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 1.1rem; color: var(--ink); text-decoration: none; }
+  .brand img { width: 30px; height: 30px; }
+  nav a { margin-left: 24px; color: var(--muted); text-decoration: none; font-size: 0.95rem; }
+  nav a:hover { color: var(--ink); }
+
+  .hero { padding: 40px 0 8px; }
+  h1 { font-size: clamp(2rem, 4.4vw, 3rem); line-height: 1.12; font-weight: 700; letter-spacing: -0.015em; margin: 0 0 18px; max-width: 18em; }
+  .lead { font-size: 1.15rem; color: var(--muted); max-width: 44em; margin: 0 0 26px; }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .button { display: inline-block; padding: 11px 20px; border-radius: 6px; font-weight: 600; text-decoration: none; background: var(--blue); color: #fff; }
+  .button.plain { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .fine { color: var(--muted); font-size: 0.92rem; margin: 0; }
+
+  figure { margin: 36px 0 0; }
+  figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; box-shadow: 0 10px 30px rgba(29,35,42,0.08); }
+  figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 10px; }
+
+  section { padding: 56px 0 8px; }
+  h2 { font-size: 1.65rem; line-height: 1.25; font-weight: 650; margin: 0 0 14px; }
+  h3 { font-size: 1.05rem; font-weight: 650; margin: 0 0 4px; }
+  section > p, .text { max-width: 44em; }
+  .muted { color: var(--muted); }
+
+  table { border-collapse: collapse; width: 100%; max-width: 760px; margin: 18px 0 0; background: var(--card); font-size: 0.98rem; }
+  th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; background: #f4f5f6; }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; align-items: start; margin-top: 8px; }
+  .split > * { min-width: 0; }
+  .note { border: 1.5px solid var(--orange); background: var(--orange-soft); border-radius: 6px; padding: 16px 20px; }
+  .note p { margin: 0 0 8px; }
+  .note p:last-child { margin-bottom: 0; }
+
+  ul.facts { padding-left: 1.2em; max-width: 46em; }
+  ul.facts li { margin: 8px 0; }
+
+  pre { background: var(--code-bg); border-radius: 6px; padding: 14px 16px; overflow-x: auto; font-size: 0.88rem; line-height: 1.5; max-width: 820px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  p code, li code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+
+  footer { margin-top: 64px; padding: 28px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.92rem; }
+  footer p { margin: 4px 0; }
+
+  @media (max-width: 760px) {
+    .split { grid-template-columns: 1fr; }
+    nav a:not(:last-child) { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <a class="brand" href="./"><img src="assets/tensense.svg" alt="">TenSense</a>
+  <nav>
+    <a href="#procedures">Procedures</a>
+    <a href="#validation">Validation</a>
+    <a href="#files">Files</a>
+    <a href="#build">Build</a>
+    <a href="https://github.com/katalystnord/TenSense">GitHub</a>
+  </nav>
+</header>
+
+<div class="hero">
+  <h1>Tension, compression and bending tests, from any universal testing machine.</h1>
+  <p class="lead">Open the file your machine wrote, choose the procedure, and read the results
+    beside the curve. TenSense computes them by named ISO procedures, tells you how far each one
+    meets its standard, and saves the test as an open record that keeps the raw data untouched.</p>
+  <div class="actions">
+    <a class="button" href="#build">Build from source</a>
+    <a class="button plain" href="https://github.com/katalystnord/TenSense">Source on GitHub</a>
+  </div>
+  <p class="fine">Free and open source under LGPL-2.1-or-later. Release 0.3, for Linux.</p>
+  <figure>
+    <img src="manual/images/bend-analysed.png" width="1200" height="800" alt="TenSense with a four-point bending test of a fibre composite analysed by ISO 14125: the curve with its elastic line, the flexural modulus and strength, and the box listing why the result is aligned with the standard rather than to it.">
+    <figcaption>A four-point bending test from a ZwickRoell testXpert export, analysed by ISO 14125.
+      Width, thickness and span came from the file's own header.</figcaption>
+  </figure>
+</div>
+
+<section id="procedures">
+  <h2>Six procedures in three modes</h2>
+  <p>Each procedure is a profile: its parameters, with the clause they come from. Columns are
+    found by name (force, load or Kraft; extensometer, extension, deflection and their German and
+    French names), units come from the file, and comma, semicolon and tab files are read as they are.</p>
+  <table>
+    <thead><tr><th>Mode</th><th>Standard</th><th>For</th></tr></thead>
+    <tbody>
+      <tr><td>Tension</td><td>ISO 6892-1</td><td>Metals</td></tr>
+      <tr><td>Tension</td><td>ISO 527-1</td><td>Plastics</td></tr>
+      <tr><td>Compression</td><td>ISO 604</td><td>Plastics</td></tr>
+      <tr><td>Compression</td><td>ISO 844</td><td>Rigid foams</td></tr>
+      <tr><td>Bending</td><td>ISO 178</td><td>Plastics, three-point</td></tr>
+      <tr><td>Bending</td><td>ISO 14125</td><td>Fibre composites, three- and four-point</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="aligned">
+  <h2>Every result says how it was made</h2>
+  <div class="split">
+    <div>
+      <p class="text">A result is either <em>to</em> its standard or only <em>aligned</em> with it, and
+        TenSense says which, with every reason. A value it could not determine is listed with the
+        reason too, instead of being left blank.</p>
+      <div class="note">
+        <p><strong>Today every result is "aligned".</strong> The profiles' parameters were entered from
+          public sources and stay marked unconfirmed until they are checked against the purchased
+          standards, and calibration certificates can be recorded from release 0.6.</p>
+        <p>The reports and every export carry the same statement.</p>
+      </div>
+    </div>
+    <figure style="margin-top:0">
+      <img src="manual/images/analysed.png" width="1200" height="800" loading="lazy" alt="A tensile test of a metal analysed by ISO 6892-1: the stress-strain curve with Rp0.2 and Rm marked, the orange conformity box, and a results table in which ReH and ReL are listed as not determined, with the reason.">
+      <figcaption>ISO 6892-1: ReH and ReL are not determined, and the table says why.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="validation">
+  <h2>Checked against published tests</h2>
+  <p>The test suite compares TenSense with reference evaluations of real data, every time it runs.</p>
+  <ul class="facts">
+    <li><strong>NPL TENSTAND</strong>, 15 tensile files with agreed values: Rp0.2, ReH, ReL, Rm and A
+      within the proof-of-confidence limits of EN 10002-1 Annex A.5 for all 15; E inside the agreed
+      range for 13 of 15.</li>
+    <li><strong>BAM S355</strong>, 10 steel specimens with BAM's own results: ReH within 0.7 MPa, Rm
+      within 0.5 MPa and Fm within 0.1 %; E within 1 GPa for 9 of 10.</li>
+    <li><strong>TU Braunschweig ISO 14125</strong>, 23 four-point bending specimens of hemp fibre
+      laminate, against ZwickRoell testXpert III's printed results: 161 comparisons, all within
+      half a unit of the last digit testXpert printed.</li>
+  </ul>
+  <p class="muted">Every number is in the validation reports for
+    <a href="https://github.com/katalystnord/TenSense/blob/main/docs/validation/phase-1.md">tension</a> and
+    <a href="https://github.com/katalystnord/TenSense/blob/main/docs/validation/phase-3.md">compression and bending</a>,
+    including what is not validated yet.</p>
+</section>
+
+<section id="files">
+  <h2>Files in, files out</h2>
+  <p>TenSense reads the exports of Instron, MTS, Shimadzu and ZwickRoell machines, and any CSV with
+    named columns. What it writes:</p>
+  <ul class="facts">
+    <li>A report as PDF or HTML, with the curve as a vector figure and the conformity statement.</li>
+    <li>An open test record: raw data byte for byte, provenance, and the analysed curve. A record
+      whose curve was changed after it was written is refused.</li>
+    <li>A FreeCAD material card and the hardening curve as FreeCAD FEM yield points and a CalculiX
+      <code>*PLASTIC</code> block.</li>
+    <li>The curve as a <code>.vtp</code> file for ParaView and PyVista, with a ParaView reader for records.</li>
+    <li>A tensile test as JSON-LD for Platform MaterialDigital.</li>
+  </ul>
+  <p>It works alongside <a href="https://katalystnord.github.io/SurView/">SurView</a> for digital
+    image correlation, and alongside OpenCorr, through these files only. None of them is needed to
+    use TenSense. The same analysis runs from the command line as <code>ts-analyse</code>.</p>
+</section>
+
+<section id="build">
+  <h2>Build it</h2>
+  <p>There is no packaged download yet. On Ubuntu 26.04 or later:</p>
+<pre><code>sudo apt install cmake ninja-build g++ qt6-base-dev qt6-base-dev-tools qt6-svg-dev \
+    libvtk9-dev libvtk9-qt-dev libgl1-mesa-dev libeigen3-dev xvfb
+git clone https://github.com/katalystnord/TenSense.git &amp;&amp; cd TenSense
+cmake -S . -B build-ninja -G Ninja
+cmake --build build-ninja
+build-ninja/src/TenSense</code></pre>
+  <p><code>tools/make-appimage.sh</code> packs the build into an AppImage. The
+    <a href="https://github.com/katalystnord/TenSense/tree/main/docs/manual">manual</a> walks through a
+    test from opening the file to the report.</p>
+  <p class="muted">Files only for now, one test at a time. Running a machine comes in release 0.4,
+    starting with a Klipper driver; the <a href="https://github.com/katalystnord/TenSense/blob/main/ROADMAP.md">roadmap</a>
+    has the rest.</p>
+</section>
+
+<footer>
+  <p>TenSense is free and open source under LGPL-2.1-or-later. Credits for the libraries and the
+    test data are in the <a href="https://github.com/katalystnord/TenSense/blob/main/NOTICE">NOTICE</a>.</p>
+  <p>Made by <a href="https://katalystnord.com">Katalyst Nord</a>.</p>
+</footer>
+
+</div>
+</body>
+</html>
