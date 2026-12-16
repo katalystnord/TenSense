@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read a TenSense curve (.vtp, from File > Export curve for ParaView or
+"""Read a TenSense curve (.vtp, from File > Export curve as VTK (.vtp) or
 ts-analyse --vtp) with PyVista: the arrays, the results stored with it,
 and a plot.
 

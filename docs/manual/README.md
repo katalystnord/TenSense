@@ -12,7 +12,7 @@ yet is listed under [What 0.3 does not do](#what-03-does-not-do).
 7. [The chart: regions, labels, notes, the modulus window](#the-chart-regions-labels-notes-the-modulus-window)
 8. [Figures and the report](#the-report)
 9. [Test records](#test-records)
-10. [Into other tools: FreeCAD, CalculiX, ParaView, PyVista, PMD](#into-other-tools-freecad-calculix-paraview-pyvista-pmd)
+10. [Into other tools: spreadsheets, FreeCAD, CalculiX, VTK, PMD](#into-other-tools-spreadsheets-freecad-calculix-vtk-pmd)
 11. [Reference curves from PlotTracer](#reference-curves-from-plottracer)
 12. [Without a window: ts-analyse](#without-a-window-ts-analyse)
 13. [What 0.3 does not do](#what-03-does-not-do)
@@ -302,11 +302,23 @@ analyses it again and tells you, above the fields:
   adopts them silently: **Add them to the record's manifest** records
   them with their hashes, and changes nothing else.
 
-## Into other tools: FreeCAD, CalculiX, ParaView, PyVista, PMD
+## Into other tools: spreadsheets, FreeCAD, CalculiX, VTK, PMD
 
 Each export says inside itself where it came from and whether its values
 are to the standard or only aligned with it. The record stays the record.
 The full rules: [docs/specs/exports-v1.md](../specs/exports-v1.md).
+
+**File > Export curve as CSV...** writes the analysed curve for a
+spreadsheet or a script: one row per sample, with columns `strain` (as a
+fraction), `stress_Pa` and `force_N` exactly as analysed, `strain_percent`
+and `stress_MPa` ready to plot, and `t_source_s`, the machine's own time,
+when the file had a time column. A few lines starting with `#` come first
+and say where the curve came from and what was found; a spreadsheet shows
+them as text above the table, and in Python
+`pandas.read_csv(path, comment="#")` skips them. An empty cell is a value
+that is not a number, never a zero. The numbers use a point for the
+decimal and a comma between columns; a spreadsheet set to a comma decimal
+asks how to read them, or use its import dialog.
 
 **File > Export for FreeCAD and CalculiX...** writes three files:
 
@@ -325,21 +337,14 @@ initial yield (ReL, or Rp0.2 when there is no yield point) at plastic
 strain 0 to the maximum force; necking is left out, and the stress never
 falls. It comes from tension tests only.
 
-**File > Export curve for ParaView...** writes the analysed curve as a
-`.vtp` file: open it in ParaView or read it with PyVista
+**File > Export curve as VTK (.vtp)...** writes the analysed curve as a
+`.vtp` file for VTK tools: GridForge reads it to compare a simulation
+with the test, and PyVista reads it in a script
 (`tools/recipes/pyvista_curve.py` shows how). Its arrays are SI and the
 results travel with it. Every saved record also holds its curve as
-`results/curve.vtp`.
-
-**In ParaView** (6.1 checked): open the `.vtp`, then show it in a **Line
-Chart View** with X array `strain_percent` and Y `stress_MPa`. The 3D view
-scales both axes alike and squeezes the curve to a sliver. To open whole
-records, load TenSense's reader once (Tools > Manage Plugins > Load New,
-choose `TenSenseRecordReader.py`, attached to each release from 0.3 and
-in TenSense's sources under `tools/paraview/`,
-tick Auto Load); then File > Open a record's `manifest.tsrec` gives its
-curve with the specimen, procedure and conformity. Like TenSense, the
-reader refuses a record whose curve changed after it was written.
+`results/curve.vtp`. In ParaView, show it in a **Line Chart View** with X
+array `strain_percent` and Y `stress_MPa`; the 3D view scales both axes
+alike and squeezes the curve to a sliver.
 
 **File > Export for Platform MaterialDigital (JSON-LD)...** writes the
 tensile test as linked data in the PMD Core Ontology and Tensile Test
@@ -370,8 +375,8 @@ ts-analyse --profile iso-604-2002 --width "10 mm" --thickness "4 mm" \
            --gauge-length "10 mm" --compliance machine.csv export.csv
 ```
 
-`--freecad <name>`, `--vtp <file>` and `--pmd <file>` write the exports
-above; `--record <folder>` saves the test as a record.
+`--curve-csv <file>`, `--freecad <name>`, `--vtp <file>` and
+`--pmd <file>` write the exports above; `--record <folder>` saves the test as a record.
 
 When something is missing, ts-analyse says what, in the window's words,
 with the option that supplies it.

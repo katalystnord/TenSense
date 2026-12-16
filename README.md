@@ -4,8 +4,8 @@ Open universal testing software: tension, compression and bending, for
 any universal testing machine.
 
 **Status: release 0.3, tension, compression and bending from any
-machine's export, with exports for FreeCAD, CalculiX, ParaView, PyVista
-and Platform MaterialDigital.** Choose the procedure, open a CSV, follow the bar at the
+machine's export, with exports for FreeCAD, CalculiX, spreadsheets (CSV),
+VTK tools and Platform MaterialDigital.** Choose the procedure, open a CSV, follow the bar at the
 top of the window, read the results with the curve, export a PDF or HTML
 report, save the test as an open record. Procedures: ISO 6892-1 (metals)
 and ISO 527-1 (plastics) in tension, ISO 604 (plastics) and ISO 844 (rigid
@@ -29,9 +29,9 @@ What comes next: [ROADMAP.md](ROADMAP.md).
   it, with calibration class and uncertainty.
 - **A pristine record.** Raw counts and device timestamps kept, nothing
   resampled behind your back, provenance with every file.
-- **At home in the VTK and FreeCAD ecosystems.** Tests open in ParaView
-  and PyVista; material cards and hardening curves export to FreeCAD and
-  CalculiX.
+- **At home in the VTK and FreeCAD ecosystems.** The curve exports as CSV
+  for any spreadsheet and as `.vtp` for VTK tools (GridForge, PyVista);
+  material cards and hardening curves export to FreeCAD and CalculiX.
 
 ## Works alongside, never requires
 

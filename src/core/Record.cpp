@@ -366,7 +366,7 @@ QString writeRecord(const QString &dir, const Table &source, const TensionImport
     results["record"] = QJsonObject{{"manifest_sha256", QJsonValue()}, {"inputs", inputs}};
     w.write("results/results.json", jsonBytes(results), {{"role", "results"}});
     w.write("results/results.csv", resultsCsv(results).toUtf8(), {{"role", "results"}});
-    // The analysed curve, derived like the results, for ParaView and PyVista.
+    // The analysed curve, derived like the results, for VTK tools (GridForge, PyVista).
     if (!curveVtp.isEmpty())
         w.write("results/curve.vtp", curveVtp.toUtf8(), {{"role", "results"}});
 

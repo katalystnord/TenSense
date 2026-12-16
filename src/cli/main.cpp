@@ -97,10 +97,11 @@ int main(int argc, char *argv[])
     const QCommandLineOption freecadOpt("freecad", "Tension: write a FreeCAD material card <name>.FCMat, FEM yield points <name>-yieldpoints.txt and a CalculiX block <name>-plastic.inp (true stress against true plastic strain, yield to Rm).", "name");
     const QCommandLineOption recordOpt("record", "Save the test as a record in this new or empty folder.", "folder");
     const QCommandLineOption pmdOpt("pmd", "Tension: write the test as JSON-LD for Platform MaterialDigital (PMDco 3.1.2, TTO 3.0.0).", "path");
-    const QCommandLineOption vtpOpt("vtp", "Write the analysed curve as VTK XML PolyData (.vtp), for ParaView and PyVista.", "path");
+    const QCommandLineOption vtpOpt("vtp", "Write the analysed curve as VTK XML PolyData (.vtp), for VTK tools such as GridForge and PyVista.", "path");
+    const QCommandLineOption curveCsvOpt("curve-csv", "Write the analysed curve as CSV, one row per sample, for spreadsheets (\"-\" for standard output).", "path");
     parser.addOptions({specimenOpt, profileOpt, listOpt, forceOpt, extOpt, forceUnitOpt, extUnitOpt, timeOpt, timeUnitOpt, areaOpt,
                        gaugeOpt, widthOpt, thicknessOpt, spanOpt, loadingSpanOpt, deflectionAtOpt,
-                       complianceOpt, jsonOpt, csvOpt, freecadOpt, vtpOpt, pmdOpt, recordOpt});
+                       complianceOpt, jsonOpt, csvOpt, freecadOpt, vtpOpt, curveCsvOpt, pmdOpt, recordOpt});
     parser.process(app);
 
     if (parser.isSet(listOpt)) {
@@ -243,7 +244,10 @@ int main(int argc, char *argv[])
     }
     if (parser.isSet(vtpOpt) && !writeFile(parser.value(vtpOpt), ts::core::curveVtp(*session.analysis()).toUtf8()))
         return refuse("cannot write " + parser.value(vtpOpt));
-    if (parser.value(jsonOpt) == "-" || parser.value(csvOpt) == "-")
+    if (parser.isSet(curveCsvOpt)
+        && !writeFile(parser.value(curveCsvOpt), ts::core::curveCsv(*session.analysis()).toUtf8()))
+        return refuse("cannot write " + parser.value(curveCsvOpt));
+    if (parser.value(jsonOpt) == "-" || parser.value(csvOpt) == "-" || parser.value(curveCsvOpt) == "-")
         return 0;  // standard output carries the document; no table around it
 
     // --- The human view ----------------------------------------------------------

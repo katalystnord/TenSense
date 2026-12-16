@@ -120,7 +120,8 @@ MainWindow::MainWindow(QWidget *parent)
     m_exportChart = file->addAction(tr("Export &chart..."), this, &MainWindow::exportChart);
     m_exportFreecad = file->addAction(tr("Export for &FreeCAD and CalculiX..."), this,
                                       &MainWindow::exportFreecad);
-    m_exportVtp = file->addAction(tr("Export curve for &ParaView..."), this, &MainWindow::exportVtp);
+    m_exportVtp = file->addAction(tr("Export curve as &VTK (.vtp)..."), this, &MainWindow::exportVtp);
+    m_exportCurveCsv = file->addAction(tr("Export c&urve as CSV..."), this, &MainWindow::exportCurveCsv);
     m_exportPmd = file->addAction(tr("Export for Platform &MaterialDigital (JSON-LD)..."), this,
                                   &MainWindow::exportPmd);
     file->addSeparator();
@@ -747,6 +748,7 @@ void MainWindow::refresh()
     m_exportChart->setEnabled(m_session.analysis().has_value());
     m_exportFreecad->setEnabled(m_session.analysis().has_value());
     m_exportVtp->setEnabled(m_session.analysis().has_value());
+    m_exportCurveCsv->setEnabled(m_session.analysis().has_value());
     m_exportPmd->setEnabled(m_session.analysis().has_value());
     m_clearReferences->setEnabled(!m_session.references.empty());
     m_windowRow->setVisible(m_session.analysis().has_value());
@@ -1296,7 +1298,7 @@ void MainWindow::exportVtp()
         return;
     const QString base = m_session.specimen.id.isEmpty() ? QStringLiteral("curve")
                                                          : m_session.specimen.id;
-    QString path = chooseFile(true, tr("Export the curve for ParaView"),
+    QString path = chooseFile(true, tr("Export the curve as VTK PolyData"),
                               tr("VTK PolyData (*.vtp)"), base + ".vtp");
     if (path.isEmpty())
         return;
@@ -1304,6 +1306,29 @@ void MainWindow::exportVtp()
         path += ".vtp";
     QFile f(path);
     const QByteArray bytes = ts::core::curveVtp(*a).toUtf8();
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(bytes) != bytes.size()) {
+        m_notices->setText(tr("The curve was not exported: cannot write %1").arg(path));
+        m_notices->setVisible(true);
+        return;
+    }
+    statusBar()->showMessage(tr("Curve written to %1").arg(path));
+}
+
+void MainWindow::exportCurveCsv()
+{
+    const auto &a = m_session.analysis();
+    if (!a)
+        return;
+    const QString base = m_session.specimen.id.isEmpty() ? QStringLiteral("curve")
+                                                         : m_session.specimen.id;
+    QString path = chooseFile(true, tr("Export the curve as CSV"), tr("CSV (*.csv)"),
+                              base + "-curve.csv");
+    if (path.isEmpty())
+        return;
+    if (!path.endsWith(".csv", Qt::CaseInsensitive))
+        path += ".csv";
+    QFile f(path);
+    const QByteArray bytes = ts::core::curveCsv(*a).toUtf8();
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(bytes) != bytes.size()) {
         m_notices->setText(tr("The curve was not exported: cannot write %1").arg(path));
         m_notices->setVisible(true);

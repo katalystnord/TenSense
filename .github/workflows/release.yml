@@ -99,7 +99,5 @@ jobs:
           tag="$GITHUB_REF_NAME"
           notes=docs/release-notes/$tag.md
           gh release create "$tag" dist/TenSense-*-x86_64.AppImage \
-            tools/paraview/TenSenseRecordReader.py \
             --draft --title "TenSense $tag" --notes-file "$notes" \
-            || gh release upload "$tag" dist/TenSense-*-x86_64.AppImage \
-            tools/paraview/TenSenseRecordReader.py --clobber
+            || gh release upload "$tag" dist/TenSense-*-x86_64.AppImage --clobber

@@ -1,16 +1,22 @@
 // Exports for other tools: the hardening curve for FreeCAD and CalculiX,
-// the FreeCAD material card, and the curve as VTK XML for ParaView.
+// the FreeCAD material card, the curve as VTK XML (.vtp) and the curve as
+// CSV for spreadsheets.
 //
 // The hardening curve's expected values come from
 // tools/fixtures/make_exports.py (closed form, not TenSense's code). The
-// .vtp is read back with VTK's own XML reader, the one ParaView and
-// PyVista use.
+// .vtp is read back with VTK's own XML reader, the one GridForge, PyVista
+// and ParaView use.
+//
+// The curve CSV cases were written first and seen red against a stub; each
+// part was then broken in turn (see the NEGATIVE CHECKS block of
+// 2026-12-16 in tests/CMakeLists.txt).
 
 #include "core/Exports.h"
 #include "core/Session.h"
 #include "check.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -249,7 +255,7 @@ TS_CASE(compression_and_bending_are_not_exported_to_pmd_and_say_why)
     TS_CHECK(err.contains("tensile"));
 }
 
-TS_CASE(a_saved_record_carries_its_curve_for_paraview)
+TS_CASE(a_saved_record_carries_its_curve_as_vtp)
 {
     Session s = tension();
     QTemporaryDir dir;
@@ -268,6 +274,131 @@ TS_CASE(a_saved_record_carries_its_curve_for_paraview)
     Session o;
     TS_REQUIRE(o.openRecord(dir.filePath("r")).isEmpty());
     TS_CHECK(o.notices().isEmpty());
+}
+
+// --- The curve as CSV, for spreadsheets (exports-v1 section 3a) -------------
+
+namespace {
+
+struct CsvCurve {
+    QStringList comments;  // the "# " lines, without the marker
+    QStringList header;
+    std::vector<QStringList> rows;
+};
+
+CsvCurve readCsv(const QString &text)
+{
+    CsvCurve c;
+    const QStringList lines = text.split('\n', Qt::SkipEmptyParts);
+    for (const QString &l : lines) {
+        if (c.header.isEmpty() && l.startsWith("# "))
+            c.comments << l.mid(2);
+        else if (c.header.isEmpty())
+            c.header = l.split(',');
+        else
+            c.rows.push_back(l.split(',', Qt::KeepEmptyParts));
+    }
+    return c;
+}
+
+} // namespace
+
+TS_CASE(the_curve_csv_holds_every_sample_in_si_and_for_plotting)
+{
+    Session s = tension();
+    TS_REQUIRE(s.analysis().has_value());
+    const Analysis &a = *s.analysis();
+    const CsvCurve c = readCsv(curveCsv(a));
+    TS_CHECK(c.header == QStringList({"strain", "stress_Pa", "force_N", "strain_percent",
+                                      "stress_MPa", "t_source_s"}));
+    TS_REQUIRE(c.rows.size() == a.stress.size());
+    bool exact = true, plot = true, time = true, widths = true;
+    for (std::size_t i = 0; i < c.rows.size(); ++i) {
+        const QStringList &r = c.rows[i];
+        if (r.size() != c.header.size()) {
+            widths = false;
+            continue;
+        }
+        // The SI columns read back to the very double analysed.
+        exact = exact && r[0].toDouble() == a.strain[i] && r[1].toDouble() == a.stress[i]
+                && r[2].toDouble() == a.imported.input.force[i];
+        plot = plot && std::abs(r[3].toDouble() - a.strain[i] * 100) <= 1e-7 * std::abs(a.strain[i] * 100) + 1e-12
+               && std::abs(r[4].toDouble() - a.stress[i] * 1e-6) <= 1e-7 * std::abs(a.stress[i] * 1e-6) + 1e-12;
+        time = time && r[5].toDouble() == a.imported.time[i];
+    }
+    TS_CHECK(widths);
+    TS_CHECK(exact);
+    TS_CHECK(plot);
+    TS_CHECK(time);
+    // The fixture's own time column (time_s), every 0.05 s from 0.
+    TS_CHECK(c.rows[1][5].toDouble() == 0.05);
+}
+
+TS_CASE(the_curve_csv_says_where_it_came_from_and_what_was_found)
+{
+    Session s = tension();
+    TS_REQUIRE(s.analysis().has_value());
+    const Analysis &a = *s.analysis();
+    const CsvCurve c = readCsv(curveCsv(a));
+    const QString said = c.comments.join('\n');
+    const QString sha = a.doc.value("source").toObject().value("sha256").toString();
+    TS_REQUIRE(!sha.isEmpty());
+    TS_CHECK(said.contains(sha));
+    TS_CHECK(said.contains("ro-continuous.csv"));
+    TS_CHECK(said.contains("TenSense "));
+    TS_CHECK(said.contains("iso-6892-1-2019"));
+    // Nothing is to the standard before Phase 7 (results-v1 section 5).
+    TS_CHECK(said.contains("Aligned with"));
+    TS_CHECK(said.contains("Derived"));
+    // The reported results, as the results document gives them.
+    TS_CHECK(said.contains("Rm = "));
+    TS_CHECK(said.contains("MPa"));
+    // The data start right after the comments: a reader skipping "#" lines
+    // finds the header first.
+    TS_CHECK(!c.header.isEmpty() && c.header.first() == "strain");
+}
+
+TS_CASE(the_curve_csv_has_no_time_column_when_the_machine_gave_none)
+{
+    Session s;
+    s.profile = "iso-6892-1-2019";
+    TS_REQUIRE(s.openData(fixture("synthetic/ro-continuous.csv")).isEmpty());
+    s.mapping.timeColumn.clear();
+    s.specimen.shape = Specimen::Shape::GivenArea;
+    s.specimen.area = 78.54e-6;
+    s.specimen.gaugeLength = 50e-3;
+    TS_REQUIRE(s.analyse());
+    TS_REQUIRE(s.analysis()->imported.time.empty());
+    const CsvCurve c = readCsv(curveCsv(*s.analysis()));
+    // Absent, not present and empty: an empty column reads as a time that
+    // was lost.
+    TS_CHECK(c.header == QStringList({"strain", "stress_Pa", "force_N", "strain_percent", "stress_MPa"}));
+    TS_CHECK(!c.rows.empty() && c.rows.front().size() == 5);
+}
+
+TS_CASE(a_sample_with_no_stress_or_strain_is_an_empty_cell_and_keeps_its_row)
+{
+    Session s = tension();
+    TS_REQUIRE(s.analysis().has_value());
+    Analysis a = *s.analysis();
+    TS_REQUIRE(a.stress.size() > 10);
+    a.stress[3] = NAN;
+    a.strain[7] = INFINITY;
+    const CsvCurve c = readCsv(curveCsv(a));
+    // Rows stay one per sample, so row n is still sample n beside the
+    // record's channels: dropped, every later row would shift.
+    TS_REQUIRE(c.rows.size() == a.stress.size());
+    TS_CHECK(c.rows[3][1].isEmpty() && c.rows[3][4].isEmpty());
+    TS_CHECK(!c.rows[3][0].isEmpty());  // its strain was measured
+    TS_CHECK(c.rows[7][0].isEmpty() && c.rows[7][3].isEmpty());
+    // Never a zero, never "nan" or "inf" for a spreadsheet to misread.
+    bool words = false;
+    for (const QStringList &r : c.rows)
+        for (const QString &cell : r)
+            words = words || cell.contains("nan", Qt::CaseInsensitive)
+                    || cell.contains("inf", Qt::CaseInsensitive);
+    TS_CHECK(!words);
+    TS_CHECK(c.rows[8][1].toDouble() == a.stress[8]);
 }
 
 int main() { return ts::test::run(); }

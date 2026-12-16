@@ -64,7 +64,7 @@ uniaxial. `General` holds a new UUID, a name (the material, else the
 specimen id), `Author: TenSense <version>` and the conformity in
 `Description`; comment lines say where the values came from.
 
-## 3. The analysed curve (`.vtp`, ParaView and PyVista)
+## 3. The analysed curve (`.vtp`, VTK tools)
 
 VTK XML PolyData, ASCII: one polyline through the analysed curve's
 samples (those with a finite strain and stress). Point arrays: the SI data
@@ -79,6 +79,33 @@ plot it. (Corrected 2026-11-13: the first draft said the coordinates
 alone made the curve look right when opened; opened in ParaView 6.1, the
 3D view squeezed it.)
 
+## 3a. The analysed curve as CSV (added 2026-12-16)
+
+For spreadsheets and scripts, which is where a curve from a testing
+machine usually goes. UTF-8, a comma between columns, a point for the
+decimal.
+
+1. **Lines starting `# `** come first: TenSense's version, the data file
+   and its SHA-256, the procedure and its version; the conformity line;
+   the results as reported (`Rm = 500 MPa; ...`); and what the columns
+   are. A reader skipping `#` lines (`pandas.read_csv(..., comment="#")`)
+   finds the header next.
+2. **One header row**: `strain,stress_Pa,force_N,strain_percent,stress_MPa`,
+   then `,t_source_s` only when the import kept the machine's own time
+   (test record, section 12). The column is absent, not empty, when there
+   was none: an empty column reads as a time that was lost.
+3. **One row per analysed sample**, in order, so row n is sample n beside
+   the record's channels. `strain` (1), `stress_Pa`, `force_N` and
+   `t_source_s` are written in the shortest form that reads back as the
+   same double (`0.05`, not `0.050000000000000003`); `strain_percent` and
+   `stress_MPa` at 8 significant digits, for plotting. Compression and
+   bending are positive, as analysed.
+4. **A value that is not a finite number is an empty cell**, never `0`,
+   `nan` or `inf`, and its row stays.
+
+`File > Export curve as CSV...`; `ts-analyse --curve-csv <path>` (`-` for
+standard output).
+
 ## 4. Checked against the programs themselves
 
 - The `.vtp` is read back with VTK's XML reader (the one ParaView and
@@ -89,13 +116,12 @@ alone made the curve look right when opened; opened in ParaView 6.1, the
   (plate with hole) with CalculiX using the yield points
   (`freecad_loads_the_card_and_calculix_runs_the_yield_points`).
 
-- ParaView reads whole records with TenSense's reader plugin
-  (`tools/paraview/TenSenseRecordReader.py`, plain Python): it opens
-  `manifest.tsrec`, checks `results/curve.vtp` against the manifest's
-  SHA-256 and refuses it if changed, and outputs the curve with the
-  specimen, mode, procedure and conformity as field data. Where ParaView's
-  flatpak is installed, the suite opens a record with it and has a changed
-  copy refused (`paraview_opens_a_record_and_refuses_a_changed_one`).
+- The curve CSV is read back in the test suite: the SI columns to the
+  very double analysed, one row per sample, empty cells where a value is
+  not a number (`test_exports`, `cli_writes_the_curve_as_csv`).
+- Removed 2026-12-16 (David): a ParaView reader plugin for whole records.
+  Nobody opens testing-machine data in ParaView; ParaView is for fields.
+  The `.vtp` above stays.
 
 ## 5. Reference curves in (PlotTracer)
 

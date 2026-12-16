@@ -604,9 +604,10 @@ private slots:
             QFile::copy(report, qEnvironmentVariable("TS_WALKTHROUGH_SHOTS") + "/report-annotated.pdf");
     }
 
-    // Phase 4: the material card, yield points and CalculiX block, and the
-    // curve for ParaView, from the File menu; bending is refused on screen.
-    void export_for_freecad_calculix_and_paraview_from_the_menu()
+    // Phase 4: the material card, yield points and CalculiX block, the
+    // curve as VTK and as CSV (2026-12-16), from the File menu; bending is
+    // refused on screen.
+    void export_for_freecad_calculix_vtk_and_csv_from_the_menu()
     {
         QTemporaryDir tmp;
         ts::gui::MainWindow w;
@@ -625,11 +626,21 @@ private slots:
         QCOMPARE(yp.trimmed().split('\n').size(), 20);
         QVERIFY(QString::fromUtf8(bytesOf(tmp.path() + "/steel-plastic.inp")).contains("*PLASTIC"));
 
-        QAction *vtp = menuItem(&w, "File", "Export curve for ParaView...");
+        QAction *vtp = menuItem(&w, "File", "Export curve as VTK (.vtp)...");
         QVERIFY(vtp && vtp->isEnabled());
         answerFileDialog(tmp.path() + "/ro.vtp");
         vtp->trigger();
         QVERIFY(bytesOf(tmp.path() + "/ro.vtp").contains("<VTKFile type=\"PolyData\""));
+
+        // The curve for a spreadsheet; ".csv" added when the name has none.
+        QAction *csv = menuItem(&w, "File", "Export curve as CSV...");
+        QVERIFY(csv && csv->isEnabled());
+        answerFileDialog(tmp.path() + "/ro-curve");
+        csv->trigger();
+        const QString table = QString::fromUtf8(bytesOf(tmp.path() + "/ro-curve.csv"));
+        QVERIFY2(table.startsWith("# TenSense "), qPrintable(table.left(200)));
+        QVERIFY2(table.contains("\nstrain,stress_Pa,force_N,strain_percent,stress_MPa"),
+                 qPrintable(table.left(800)));
 
         QAction *pmd = menuItem(&w, "File", "Export for Platform MaterialDigital (JSON-LD)...");
         QVERIFY(pmd && pmd->isEnabled());

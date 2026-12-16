@@ -57,6 +57,7 @@ public slots:
     void exportChart();
     void exportFreecad();
     void exportVtp();
+    void exportCurveCsv();
     void addReference();
     void exportPmd();
 
@@ -125,7 +126,7 @@ private:
     vtkSmartPointer<AnnotatedChart> m_chartXY;
 
     QAction *m_saveRecord = nullptr, *m_exportReport = nullptr, *m_exportChart = nullptr;
-    QAction *m_exportFreecad = nullptr, *m_exportVtp = nullptr;
+    QAction *m_exportFreecad = nullptr, *m_exportVtp = nullptr, *m_exportCurveCsv = nullptr;
     QAction *m_addReference = nullptr, *m_clearReferences = nullptr, *m_exportPmd = nullptr;
 };
 

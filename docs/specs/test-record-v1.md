@@ -66,8 +66,8 @@ either is a conversion the record must not make (tenet 10).
 
 ## 3. `manifest.tsrec`
 
-JSON. Its own extension so a ParaView reader plugin and the file manager
-can recognise a record by one file.
+JSON. Its own extension so a program and the file manager can recognise
+a record by one file.
 
 ```json
 {
@@ -316,7 +316,8 @@ chooses. They are views of the record, not part of it.
   once however many curves come from it. Never used by the analysis.
 - **`results/curve.vtp`**: the analysed curve as VTK XML PolyData
   (exports-v1, section 3), role `results`: derived like `results.json`, so
-  ParaView and PyVista open a record's curve with no plugin.
+  VTK tools (GridForge, PyVista, ParaView) open a record's curve with no
+  plugin.
 
 ## 11. Addition after release 0.3 (machine exports; additive, for David's review)
 

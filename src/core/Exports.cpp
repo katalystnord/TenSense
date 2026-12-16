@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QUuid>
 
@@ -328,6 +329,56 @@ QString curveVtp(const Analysis &a)
          + QString::number(keep.size()) + "</DataArray>\n      </Lines>\n";
     x += "    </Piece>\n  </PolyData>\n</VTKFile>\n";
     return x;
+}
+
+QString curveCsv(const Analysis &a)
+{
+    const auto &F = a.imported.input.force;
+    const auto &T = a.imported.time;
+    const bool time = !T.empty();
+    const std::size_t n = std::min(a.stress.size(), a.strain.size());
+
+    QStringList found;
+    for (const QJsonValue &v : a.doc.value("results").toArray()) {
+        const QJsonObject r = v.toObject();
+        if (r.value("status").toString() != "determined")
+            continue;
+        const QJsonObject rep = r.value("reported").toObject();
+        found << r.value("id").toString() + " = " + rep.value("value").toString() + " "
+                     + rep.value("unit").toString();
+    }
+
+    QString out;
+    out += "# TenSense " + applicationVersion() + ": the analysed curve of " + source(a)
+           + ", analysed with " + a.profile.id + " " + a.profile.profileVersion + ".\n";
+    out += "# " + conformityLine(a) + ".\n";
+    if (!found.isEmpty())
+        out += "# Results as reported: " + found.join("; ") + ".\n";
+    out += "# Derived; the test record is the record. One row per analysed sample. "
+           "strain (1), stress_Pa and force_N are the SI data; strain_percent and stress_MPa "
+           "are for plotting";
+    out += time ? QString("; t_source_s is the machine's own time (its zero, from \"%1\")")
+                      .arg(a.imported.timeColumn)
+                : QString();
+    out += ". An empty cell is a value that is not a number.\n";
+
+    // The data: the shortest text that reads back as the same double (0.05,
+    // not 0.050000000000000003 as 17 digits would write it). For plotting:
+    // 8 digits, more than a chart can show, so 0.5 MPa is not 0.49999999999999994.
+    auto cell = [](double v, int digits = QLocale::FloatingPointShortest) {
+        return std::isfinite(v) ? QString::number(v, 'g', digits) : QString();
+    };
+    out += "strain,stress_Pa,force_N,strain_percent,stress_MPa";
+    out += time ? ",t_source_s\n" : "\n";
+    for (std::size_t i = 0; i < n; ++i) {
+        const double e = a.strain[i], sigma = a.stress[i];
+        QStringList row{cell(e), cell(sigma), cell(i < F.size() ? F[i] : NAN), cell(e * 100.0, 8),
+                        cell(sigma * 1e-6, 8)};
+        if (time)
+            row << cell(i < T.size() ? T[i] : NAN);
+        out += row.join(',') + '\n';
+    }
+    return out;
 }
 
 QString pmdJsonLd(const Analysis &a, const Specimen &s, QString *error)

@@ -9,7 +9,9 @@
 //    CalculiX's *PLASTIC. Tension only.
 //  - A FreeCAD material card (.FCMat): the measured elastic and strength
 //    values, nothing that was not measured.
-//  - The analysed curve as VTK XML PolyData (.vtp), for ParaView and PyVista.
+//  - The analysed curve as VTK XML PolyData (.vtp), for VTK tools (GridForge,
+//    PyVista, ParaView).
+//  - The analysed curve as CSV, for spreadsheets and scripts.
 
 #include "core/Session.h"
 
@@ -53,6 +55,14 @@ QString freecadCard(const Analysis &a, const Specimen &s, QString *error);
 // stress_Pa, force_N) and for plotting (strain_percent, stress_MPa, for
 // ParaView's Line Chart View); the results as field data.
 QString curveVtp(const Analysis &a);
+
+// The analysed curve as CSV: "# " lines saying where it came from and what
+// was found, then one header row and one row per analysed sample: strain
+// (1), stress_Pa, force_N at full precision, strain_percent and stress_MPa
+// for plotting, and t_source_s (the machine's own time) when the import
+// kept one. A value that is not a finite number is an empty cell; its row
+// stays, so row n is sample n.
+QString curveCsv(const Analysis &a);
 
 // The test as JSON-LD for Platform MaterialDigital: PMD Core Ontology
 // (PMDco 3.1.2) and the Tensile Test Ontology (TTO 3.0.0), measurement

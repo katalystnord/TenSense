@@ -55,7 +55,7 @@ issued it; profiles hold parameters and clause references, never text.
 ### 3.3 Test record (the contract, specified before code)
 
 One test is one folder with a manifest file (its own extension, so a
-ParaView reader can trigger on it):
+program can recognise a record by one file):
 
 - `channels.csv`: raw counts, device and host timestamps, full rate;
 - `test.json`: specimen, fixture, profile and version, calibration
@@ -96,7 +96,8 @@ load and strain-rate control through it is scoped in Phase 5.
 |---|---|
 | SurView | TenSense writes frames + `frames.csv`; SurView measures; TenSense imports its series CSV, joined by frame identity. |
 | OpenCorr directly | TenSense imports per-image `saveTable2D` CSVs, reads a two-point extensometer; TenSense's frames are usable from OpenCorr scripts. |
-| ParaView, PyVista | The record opens as is; a one-file Python reader plugin adds the channels as a time-aware table. |
+| Spreadsheets, scripts | The analysed curve as CSV, with its provenance in `#` lines (exports-v1, section 3a). |
+| VTK tools (GridForge, PyVista) | The analysed curve as `.vtp`, in every record and as an export. No ParaView reader plugin: removed 2026-12-16 (David), since nobody opens testing-machine data in ParaView. |
 | FreeCAD | `.FCMat` YAML card into the user library (path resolved at runtime); `YieldPoints` and `*PLASTIC` hardening data; DIC fields with FreeCAD array names. |
 | PlotTracer | Import digitised literature curves as reference overlays. |
 | Later | FreeCAD Python workbench (DIC vs FEA difference), MatCal adapter, trame viewer, VTKHDF, tomviz CT attachments. |
@@ -218,6 +219,10 @@ criteria met and verified by driving the real thing.
   The record as `.pvd`/`.vtu` moves to Phase 6, when there are DIC
   fields to hold. Version 0.3.0; the release attaches the ParaView reader
   beside the AppImage. See docs/validation/phase-4.md.
+- **2026-12-16 (David):** the ParaView record reader is removed (nobody
+  opens testing-machine data in ParaView; ParaView is for fields), and
+  the analysed curve is exported as CSV for spreadsheets
+  (exports-v1, section 3a). Releases attach only the AppImage.
 
 ### Planned, place in the order to be decided: series and materials
 

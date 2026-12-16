@@ -84,7 +84,7 @@
 #     ChartExport.cpp and guarded by an assertion on the SVG.
 #
 # NEGATIVE CHECKS, 2026-11-13, Phase 4:
-#   - exports_for_freecad_calculix_and_paraview: the hardening-curve cases
+#   - exports_for_freecad_calculix_and_paraview (now ..._and_vtk): the hardening-curve cases
 #     red against stubs (6 of 6) before the code.
 #   - pmd_jsonld_uses_only_terms_of_the_released_ontologies: red when one
 #     IRI in the export was changed.
@@ -163,6 +163,30 @@
 #   - paraview_opens_a_record_and_refuses_a_changed_one, the old-record
 #     copy: added after the reader took both extensions; with "tfrec"
 #     taken out again it went red ("No reader found"), and green restored.
+#   (The ParaView record reader and its test were removed on 2026-12-16;
+#   see the block below.)
+
+# NEGATIVE CHECKS, 2026-12-16, the curve as CSV (exports-v1 section 3a):
+#   - test_exports' four curve CSV cases and cli_writes_the_curve_as_csv:
+#     written first, red against a stub that wrote nothing (4 of 4) and
+#     against a ts-analyse without --curve-csv.
+#   - main_window_walkthrough: red before the menu item existed.
+#   Then each part broken in turn, and put back:
+#   - not-a-number written as "0": red, a_sample_with_no_stress_or_strain_
+#     is_an_empty_cell_and_keeps_its_row.
+#   - a row dropped where stress or strain is not finite: red, the same case
+#     (the row count).
+#   - the machine's time never written: red, the_curve_csv_holds_every_
+#     sample_in_si_and_for_plotting. Always written: red, the_curve_csv_has_
+#     no_time_column_when_the_machine_gave_none.
+#   - the "TenSense" provenance line removed: red, the_curve_csv_says_where_
+#     it_came_from_and_what_was_found.
+#   - the SI columns at 8 digits instead of round-trip: red, both the SI
+#     case (exact read-back) and the empty-cell case.
+# The ParaView record reader (tools/paraview/) and its flatpak test,
+# paraview_opens_a_record_and_refuses_a_changed_one, were removed the same
+# day (David): nobody opens testing-machine data in ParaView. The curve's
+# .vtp stays, read back with VTK in exports_for_freecad_calculix_and_vtk.
 
 # --- The engine stands alone ------------------------------------------------
 # Every public header of ts_analysis, included into one translation unit and
@@ -242,13 +266,13 @@ target_compile_definitions(test_annotations PRIVATE
     TS_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 add_test(NAME chart_regions_labels_notes_and_modulus_window COMMAND test_annotations)
 
-# --- Exports for FreeCAD, CalculiX and ParaView (ts_core) -------------------
-# The .vtp is read back with VTK's XML reader, as ParaView and PyVista do.
+# --- Exports for FreeCAD, CalculiX, VTK and CSV (ts_core) --------------------
+# The .vtp is read back with VTK's XML reader, as GridForge and PyVista do.
 add_executable(test_exports test_exports.cpp)
 target_link_libraries(test_exports PRIVATE ts_core VTK::IOXML VTK::CommonDataModel)
 target_compile_definitions(test_exports PRIVATE
     TS_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
-add_test(NAME exports_for_freecad_calculix_and_paraview COMMAND test_exports)
+add_test(NAME exports_for_freecad_calculix_and_vtk COMMAND test_exports)
 
 # --- Reference curves from PlotTracer (ts_core) -----------------------------
 add_executable(test_references test_references.cpp)
@@ -391,32 +415,6 @@ else()
                    "CalculiX export check is not run")
 endif()
 
-# --- ParaView reads records with TenSense's plugin (Phase 4 exit) ----------
-# Only where ParaView's flatpak and xvfb-run are installed (not in CI).
-find_program(TS_XVFB_RUN xvfb-run)   # also found below; cached either way
-set(ts_have_paraview FALSE)
-if(TS_FLATPAK AND TS_XVFB_RUN)
-    execute_process(COMMAND ${TS_FLATPAK} info org.paraview.ParaView
-                    RESULT_VARIABLE ts_pv_rc OUTPUT_QUIET ERROR_QUIET)
-    if(ts_pv_rc EQUAL 0)
-        set(ts_have_paraview TRUE)
-    endif()
-endif()
-if(ts_have_paraview)
-    add_test(NAME paraview_opens_a_record_and_refuses_a_changed_one
-             COMMAND ${CMAKE_COMMAND}
-                     -DTS_ANALYSE=$<TARGET_FILE:ts-analyse>
-                     -DFIXTURE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/synthetic/discontinuous.csv
-                     -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/paraview/check_record_reader.py
-                     -DPLUGIN=${CMAKE_SOURCE_DIR}/tools/paraview/TenSenseRecordReader.py
-                     -DWORK=${CMAKE_BINARY_DIR}/paraview-check
-                     -P ${CMAKE_CURRENT_SOURCE_DIR}/paraview/run_check.cmake)
-    set_tests_properties(paraview_opens_a_record_and_refuses_a_changed_one PROPERTIES TIMEOUT 300)
-else()
-    message(STATUS "ParaView (flatpak org.paraview.ParaView) or xvfb-run not found: the "
-                   "ParaView record check is not run")
-endif()
-
 # --- The command line says what it is and what it cannot do yet -------------
 add_test(NAME cli_reports_its_version
          COMMAND ts-analyse --version)
@@ -451,8 +449,17 @@ add_test(NAME cli_writes_results_json_to_standard_output
 set_tests_properties(cli_writes_results_json_to_standard_output PROPERTIES
     PASS_REGULAR_EXPRESSION "\"format\": \"tensense-results\".*\"id\": \"Et\"")
 
+# The analysed curve as CSV (exports-v1 section 3a), on standard output: the
+# provenance lines, then the header with the machine's time, then samples.
+add_test(NAME cli_writes_the_curve_as_csv
+         COMMAND ts-analyse --profile iso-6892-1-2019 --area "78.54 mm2" --gauge-length "50 mm"
+                 --curve-csv - ${TS_SYN}/ro-continuous.csv)
+set_tests_properties(cli_writes_the_curve_as_csv PROPERTIES
+    PASS_REGULAR_EXPRESSION "^# TenSense [^\n]*ro-continuous\.csv.*\nstrain,stress_Pa,force_N,strain_percent,stress_MPa,t_source_s\n0,0,0,0,0,0\n"
+    FAIL_REGULAR_EXPRESSION "Profile:  ")
+
 # ts-analyse --record writes a record a reader can open: its manifest lists
-# the curve ParaView reads (checked in ParaView itself where it is installed).
+# the curve as .vtp.
 add_test(NAME cli_saves_a_record
          COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_BINARY_DIR}/cli-record)
 add_test(NAME cli_saves_a_record_with_its_curve
