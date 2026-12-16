@@ -466,6 +466,32 @@ set_tests_properties(cli_saves_a_record_with_its_curve PROPERTIES
 set_tests_properties(cli_record_manifest_lists_the_curve PROPERTIES
     FIXTURES_REQUIRED cli_record PASS_REGULAR_EXPRESSION "results/curve\\.vtp")
 
+# The machine's own time travels into the record (test record spec, section
+# 4, t_source_s): found by its name, or chosen, or turned off with "none".
+add_test(NAME cli_record_keeps_the_machines_time
+         COMMAND ${CMAKE_COMMAND} -E cat ${CMAKE_BINARY_DIR}/cli-record/test.json)
+set_tests_properties(cli_record_keeps_the_machines_time PROPERTIES
+    FIXTURES_REQUIRED cli_record PASS_REGULAR_EXPRESSION "\"time_column\": \"time_s\"")
+add_test(NAME cli_record_without_time_clean
+         COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_BINARY_DIR}/cli-record-no-time)
+add_test(NAME cli_saves_a_record_with_no_time_column
+         COMMAND ts-analyse --profile iso-6892-1-2019 --area "78.54 mm2" --gauge-length "50 mm"
+                 --time none --record ${CMAKE_BINARY_DIR}/cli-record-no-time
+                 ${TS_SYN}/ro-continuous.csv)
+add_test(NAME cli_record_with_no_time_column_says_none
+         COMMAND ${CMAKE_COMMAND} -E cat ${CMAKE_BINARY_DIR}/cli-record-no-time/test.json)
+set_tests_properties(cli_record_without_time_clean PROPERTIES FIXTURES_SETUP cli_no_time_clean)
+set_tests_properties(cli_saves_a_record_with_no_time_column PROPERTIES
+    FIXTURES_REQUIRED cli_no_time_clean FIXTURES_SETUP cli_no_time)
+set_tests_properties(cli_record_with_no_time_column_says_none PROPERTIES
+    FIXTURES_REQUIRED cli_no_time PASS_REGULAR_EXPRESSION "\"timestamps\": \"none\""
+    FAIL_REGULAR_EXPRESSION "time_column")
+add_test(NAME cli_names_a_time_column_that_is_not_in_the_file
+         COMMAND ts-analyse --profile iso-6892-1-2019 --area "78.54 mm2" --gauge-length "50 mm"
+                 --time Clock ${TS_SYN}/ro-continuous.csv)
+set_tests_properties(cli_names_a_time_column_that_is_not_in_the_file PROPERTIES
+    PASS_REGULAR_EXPRESSION "time column \"Clock\" is not in the file")
+
 # PASS_REGULAR_EXPRESSION ignores the exit code, so each refusal is checked
 # twice: once for what it says, once (WILL_FAIL) that it exits non-zero.
 add_test(NAME cli_without_a_profile_says_which_exist

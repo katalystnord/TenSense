@@ -61,7 +61,7 @@ struct Written {
 // Area pi x 25 mm2, not the fixture's 78.54, so the record's area visibly
 // comes from the specimen and not from anything the file says.
 std::unique_ptr<Written> writeSynthetic(const char *file = "synthetic/ro-continuous.csv",
-                                        bool percent = false)
+                                        bool percent = false, bool noTime = false)
 {
     auto w = std::make_unique<Written>();
     w->dir = w->tmp.path() + "/S-01";
@@ -79,6 +79,7 @@ std::unique_ptr<Written> writeSynthetic(const char *file = "synthetic/ro-continu
     TensionMapping m;
     m.area = crossSection(w->specimen).area;
     m.gaugeLength = w->specimen.gaugeLength;
+    m.noTime = noTime;
     w->imp = toTension(w->table, m);
     w->profile = *loadProfile("iso-6892-1-2019").profile;
     const auto result = ts::analysis::analyseTension(w->imp.input, w->profile.method);
@@ -139,11 +140,11 @@ TS_CASE(channels_hold_the_raw_value_and_the_si_value_per_sample)
     TS_REQUIRE(w->error.isEmpty());
     const QStringList lines = QString::fromUtf8(bytesOf(w->dir + "/channels/force.csv"))
                                   .split('\n', Qt::SkipEmptyParts);
-    TS_CHECK(lines.value(0) == "t_device_s,t_host_s,raw,force_N");
+    TS_CHECK(lines.value(0) == "t_device_s,t_host_s,raw,force_N,t_source_s");
     TS_CHECK(lines.size() == int(w->table.columns[0].size()) + 1);
     // Row 3 of the fixture: 0.117810000 kN.
     const QStringList cells = lines.value(4).split(',');
-    TS_REQUIRE(cells.size() == 4);
+    TS_REQUIRE(cells.size() == 5);
     TS_NEAR(cells[2].toDouble(), 0.11781, 1e-12);
     TS_NEAR(cells[3].toDouble(), 117.81, 1e-9);
     // An imported file has no host arrival times: empty, not invented.
@@ -217,13 +218,141 @@ TS_CASE(a_percent_strain_channel_is_a_strain_and_an_empty_cell_stays_empty)
     TS_REQUIRE(w->error.isEmpty());
     const QStringList lines = QString::fromUtf8(bytesOf(w->dir + "/channels/strain.csv"))
                                   .split('\n', Qt::SkipEmptyParts);
-    TS_CHECK(lines.value(0) == "t_device_s,t_host_s,raw,strain_1");
-    TS_CHECK(lines.value(4) == ",,,");  // the extensometer's empty cell
+    TS_CHECK(lines.value(0) == "t_device_s,t_host_s,raw,strain_1,t_source_s");
+    // The extensometer's empty cell stays empty; the machine's time beside it
+    // (0,3 s in the file) is still there.
+    TS_CHECK(lines.value(4) == ",,,,0.29999999999999999");
     const OpenedRecord o = openRecord(w->dir);
     TS_REQUIRE(o.error.isEmpty());
     TS_CHECK(o.input.gaugeLength == 1.0);
     TS_NEAR(o.input.extension[2], 0.0007, 1e-15);
     TS_CHECK(std::isnan(o.input.extension[3]));
+}
+
+// --- The machine's own time (test record spec, section 4: t_source_s) --------
+// Negative check (2026-12-16): before the record wrote t_source_s these cases
+// did not build (OpenedRecord had no time), and the two header checks above
+// still expected four columns. Not caught here: a record whose test.json
+// names a time column its channels lack is refused, not opened without it.
+
+TS_CASE(an_imported_time_column_reaches_every_channel_as_t_source_s)
+{
+    // The synthetic fixture's time_s: 0.0500 s on its second row, 0.1500 on
+    // its fourth (read from the file, not from TenSense).
+    const auto w = writeSynthetic();
+    TS_REQUIRE(w->error.isEmpty());
+    for (const char *ch : {"/channels/force.csv", "/channels/extension.csv"}) {
+        const QStringList lines =
+            QString::fromUtf8(bytesOf(w->dir + ch)).split('\n', Qt::SkipEmptyParts);
+        TS_REQUIRE(lines.size() > 4);
+        TS_CHECK(lines.value(0).endsWith(",t_source_s"));
+        TS_NEAR(lines.value(2).split(',').value(4).toDouble(), 0.05, 1e-15);
+        TS_NEAR(lines.value(4).split(',').value(4).toDouble(), 0.15, 1e-15);
+        // Still no device or host time: the machine's clock is its own
+        // column, never passed off as one TenSense vouches for.
+        TS_CHECK(lines.value(4).split(',').value(0).isEmpty());
+    }
+}
+
+TS_CASE(test_json_says_each_channels_time_is_the_machines_and_from_which_column)
+{
+    const auto w = writeSynthetic();
+    TS_REQUIRE(w->error.isEmpty());
+    const QJsonObject channels = jsonOf(w->dir + "/test.json").value("channels").toObject();
+    for (const char *id : {"force", "extension"}) {
+        const QJsonObject c = channels.value(id).toObject();
+        TS_CHECK(c.value("timestamps").toString() == "source");
+        const QJsonObject src = c.value("source").toObject();
+        TS_CHECK(src.value("time_column").toString() == "time_s");
+        TS_CHECK(src.value("time_unit").toString() == "s");
+    }
+}
+
+TS_CASE(an_opened_record_gives_back_the_machines_time)
+{
+    const auto w = writeSynthetic();
+    TS_REQUIRE(w->error.isEmpty());
+    const OpenedRecord o = openRecord(w->dir);
+    TS_REQUIRE(o.error.isEmpty());
+    TS_CHECK(o.timeColumn == "time_s");
+    TS_REQUIRE(o.sourceTime.size() == w->imp.time.size());
+    bool same = true;
+    for (std::size_t i = 0; i < o.sourceTime.size(); ++i)
+        same = same && o.sourceTime[i] == w->imp.time[i];
+    TS_CHECK(same);  // bit for bit
+}
+
+TS_CASE(a_record_with_no_time_writes_t_source_s_empty_and_timestamps_none)
+{
+    const auto w = writeSynthetic("synthetic/ro-continuous.csv", false, true);
+    TS_REQUIRE(w->error.isEmpty());
+    const QStringList lines = QString::fromUtf8(bytesOf(w->dir + "/channels/force.csv"))
+                                  .split('\n', Qt::SkipEmptyParts);
+    TS_CHECK(lines.value(0) == "t_device_s,t_host_s,raw,force_N,t_source_s");
+    TS_CHECK(lines.value(4).endsWith(','));
+    const QJsonObject force =
+        jsonOf(w->dir + "/test.json").value("channels").toObject().value("force").toObject();
+    TS_CHECK(force.value("timestamps").toString() == "none");
+    TS_CHECK(!force.value("source").toObject().contains("time_column"));
+    const OpenedRecord o = openRecord(w->dir);
+    TS_REQUIRE(o.error.isEmpty());
+    TS_CHECK(o.timeColumn.isEmpty());
+    TS_CHECK(o.sourceTime.empty());
+}
+
+TS_CASE(a_record_written_before_t_source_s_existed_opens_with_no_machine_time)
+{
+    // Release 0.3's channels had four columns and its test.json no time.
+    // Made from a new record by taking both off and listing the files' new
+    // hashes, as an old record's manifest would.
+    const auto w = writeSynthetic();
+    TS_REQUIRE(w->error.isEmpty());
+    for (const char *rel : {"channels/force.csv", "channels/extension.csv", "test.json"}) {
+        QByteArray old;
+        if (QString(rel) == "test.json") {
+            QJsonObject test = jsonOf(w->dir + "/test.json");
+            QJsonObject channels = test.value("channels").toObject();
+            for (const QString &id : channels.keys()) {
+                QJsonObject c = channels.value(id).toObject();
+                QJsonObject src = c.value("source").toObject();
+                src.remove("time_column");
+                src.remove("time_unit");
+                c["source"] = src;
+                c["timestamps"] = "none";
+                channels[id] = c;
+            }
+            test["channels"] = channels;
+            old = QJsonDocument(test).toJson();
+        } else {
+            QStringList lines = QString::fromUtf8(bytesOf(w->dir + "/" + rel)).split('\n');
+            for (QString &l : lines)
+                if (!l.isEmpty())
+                    l = l.section(',', 0, 3);
+            old = lines.join('\n').toUtf8();
+        }
+        QFile f(w->dir + "/" + rel);
+        TS_REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(old);
+        f.close();
+        QJsonObject man = jsonOf(w->dir + "/manifest.tsrec");
+        QJsonArray files = man.value("files").toArray();
+        for (int i = 0; i < files.size(); ++i) {
+            QJsonObject e = files[i].toObject();
+            if (e.value("path").toString() == rel) {
+                e["sha256"] = QString::fromLatin1(sha(old));
+                files[i] = e;
+            }
+        }
+        man["files"] = files;
+        QFile m(w->dir + "/manifest.tsrec");
+        TS_REQUIRE(m.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        m.write(QJsonDocument(man).toJson());
+        m.close();
+    }
+    const OpenedRecord o = openRecord(w->dir);
+    TS_REQUIRE(o.error.isEmpty());
+    TS_REQUIRE(o.input.force.size() == w->imp.input.force.size());
+    TS_CHECK(o.sourceTime.empty());
 }
 
 TS_CASE(a_changed_file_is_reported_by_name)

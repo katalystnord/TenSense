@@ -715,6 +715,40 @@ private slots:
         QCOMPARE(which->currentText(), QStringLiteral("1- 2"));
     }
 
+    void choose_the_machines_time_column_or_none_on_screen()
+    {
+        ts::gui::MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        chooseProcedure(&w, {"ISO 6892-1"});
+        if (QTest::currentTestFailed())
+            return;
+        answerFileDialog(fixture("import/time-unknown-unit.csv"));
+        QTest::mouseClick(button(&w, "Open data..."), Qt::LeftButton);
+
+        // The file's "Time" is in ticks: no time is chosen, the notes say
+        // why, and the banner is about something else.
+        auto *time = labelled<QComboBox>(&w, "Time column");
+        QVERIFY(time && time->isVisible());
+        QVERIFY(time->currentData().toString().isEmpty());
+        QCOMPARE(time->currentText(), QStringLiteral("None"));
+        bool said = false;
+        for (QLabel *l : w.findChildren<QLabel *>())
+            said = said || (l->isVisible() && l->text().contains("\"ticks\""));
+        QVERIFY2(said, "the window does not say why the time column was left out");
+        QVERIFY2(!banner(&w).contains("time column"), qPrintable(banner(&w)));
+
+        // Choosing it asks for its unit, and names the way out.
+        time->setCurrentIndex(time->findData(QStringLiteral("Time")));
+        QVERIFY2(banner(&w).contains("unit of the time column \"Time\""), qPrintable(banner(&w)));
+        QVERIFY2(banner(&w).contains("no time column"), qPrintable(banner(&w)));
+        auto *unit = labelled<QComboBox>(&w, "Time unit");
+        QVERIFY(unit && unit->isVisible());
+        unit->setCurrentIndex(unit->findText("s"));
+        QVERIFY2(!banner(&w).contains("time column"), qPrintable(banner(&w)));
+        shot(&w, "time-column-chosen");
+    }
+
     void add_a_plottracer_reference_curve_and_keep_it_in_the_record()
     {
         QTemporaryDir tmp;

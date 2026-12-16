@@ -76,6 +76,24 @@ QString Session::openData(const QString &path, const QString &fileSpecimen)
         m_notes << "\"" + mapping.extensionColumn + "\" taken as the "
                        + (profile.isEmpty() ? QString("displacement") : displacementWord())
                        + " by its name";
+    // The machine's time: chosen only when its name and its unit are both
+    // clear, so that an optional column never holds the analysis up, and
+    // found on its own, so that a force still to be chosen does not hide it.
+    // The note says why when it is not chosen.
+    const QString timeColumn = guessTimeColumn(*m_table, &why);
+    if (!timeColumn.isEmpty()) {
+        const QString tu = columnUnit(*m_table, timeColumn);
+        if (siFactor(tu, "time")) {
+            mapping.timeColumn = timeColumn;
+            mapping.timeUnit = tu;
+            m_notes << "\"" + timeColumn + "\" taken as the machine's time, in " + tu;
+        } else {
+            m_notes << "\"" + timeColumn + "\" looks like the machine's time, but its unit \"" + tu
+                           + "\" is not one TenSense reads; no time is kept unless you choose it";
+        }
+    } else if (why.contains("could be time")) {
+        m_notes << why + "; none is kept as the machine's time unless you choose one";
+    }
     for (auto [col, unit] : {std::pair{&mapping.forceColumn, &mapping.forceUnit},
                              std::pair{&mapping.extensionColumn, &mapping.extensionUnit}}) {
         if (col->isEmpty())
@@ -160,7 +178,8 @@ QString Session::openRecord(const QString &dirOrManifest)
     m_notes = {"opened from the record " + o.dir};
     m_notices.clear();
     m_unlisted = o.unlisted;
-    mapping = {o.forceColumn, o.extensionColumn, o.forceUnit, o.extensionUnit};
+    mapping = {o.forceColumn, o.extensionColumn, o.forceUnit, o.extensionUnit, o.timeColumn,
+               o.timeUnit};
     specimen = o.specimen;
     fixture = o.fixture;
     modulusWindow = o.modulusWindow;
@@ -331,6 +350,15 @@ Step Session::next() const
         return {false, "extensionUnit",
                 "Choose the unit of the " + word + " column \"" + mapping.extensionColumn
                     + "\" (a length such as mm, or a strain in %)."};
+    // The machine's time is optional; asked about only once one is chosen.
+    if (!mapping.timeColumn.isEmpty() && !names.contains(mapping.timeColumn))
+        return {false, "timeColumn",
+                "The time column \"" + mapping.timeColumn
+                    + "\" is not in the file; choose another, or no time column."};
+    if (!mapping.timeColumn.isEmpty() && !siFactor(mapping.timeUnit, "time"))
+        return {false, "timeUnit",
+                "Choose the unit of the time column \"" + mapping.timeColumn
+                    + "\" (such as s or ms), or choose no time column."};
 
     if (md == "flexure") {
         if (specimen.shape != Specimen::Shape::Rectangular)
@@ -399,6 +427,9 @@ TensionMapping Session::tensionMapping() const
     m.extension = mapping.extensionColumn;
     m.forceUnit = mapping.forceUnit;
     m.extensionUnit = mapping.extensionUnit;
+    m.time = mapping.timeColumn;
+    m.timeUnit = mapping.timeUnit;
+    m.noTime = mapping.timeColumn.isEmpty();
     m.area = crossSection(specimen).area;
     m.gaugeLength = specimen.gaugeLength;
     return m;

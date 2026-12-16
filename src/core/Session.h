@@ -40,6 +40,9 @@ struct Step {
 struct ColumnMapping {
     QString forceColumn, extensionColumn;
     QString forceUnit, extensionUnit;  // as the user confirmed them
+    // The machine's own time, kept in the record as t_source_s. Optional:
+    // empty means no time column, and nothing waits on it.
+    QString timeColumn, timeUnit;
 };
 
 // A note of the user's on the curve: at a strain, or over a span of strain

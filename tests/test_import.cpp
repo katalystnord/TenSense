@@ -556,4 +556,165 @@ TS_CASE(a_file_of_one_specimen_names_none)
     TS_CHECK(r.table->fileSpecimen.isEmpty());
 }
 
+// --- Time ----------------------------------------------------------------------
+// A machine's own time column, kept with the record so that frames from a
+// separate camera can be joined to the force by time (SurView's field export
+// spec, section 5). Optional: a file without one imports exactly as before.
+//
+// Negative check (2026-12-16): written before guessTimeColumn() and the
+// TensionImport time fields existed, every case below failed to build. Not
+// caught here: whether the window offers the choice (the walkthrough's
+// choose_the_machines_time_column_or_none_on_screen does).
+
+// Maps a table with no geometry, so only the columns and their units matter.
+static TensionImport mapped(const Table &t, TensionMapping m = {})
+{
+    m.needsGeometry = false;
+    return toTension(t, m);
+}
+
+TS_CASE(a_machines_time_column_is_kept_in_seconds_whatever_its_language)
+{
+    // Real exports, unchanged. Each first time was read from the file with
+    // awk, not with TenSense: name, unit as written, first value.
+    struct Expect {
+        const char *file;
+        const char *name;
+        const char *unit;
+        double first;
+    };
+    const std::vector<Expect> files{
+        {"mts/mts793-chunked.dat", "Time", "s", 0.11035156},
+        {"mts/mts793-german.dat", "Laufzeit", "s", 34.306641},
+        {"instron/bluehill2-italian.csv", "Tempo", "sec", 0.0},
+        {"mts/testsuite-quoted.csv", "Time", "sec", 0.0439999997615814},
+        {"shimadzu/trapezium-japanese.csv", "\xE6\x99\x82\xE9\x96\x93", "sec", 0.0},
+    };
+    for (const Expect &e : files) {
+        const auto r = readTable(fixture(e.file));
+        TS_REQUIRE(r.table.has_value());
+        const QString name = QString::fromUtf8(e.name);
+        if (guessTimeColumn(*r.table) != name)
+            ts::test::fail(__FILE__, __LINE__, std::string("time not found in ") + e.file);
+        const TensionImport imp = mapped(*r.table);
+        if (!imp.error.isEmpty() || imp.timeColumn != name || imp.timeUnit != e.unit
+            || imp.time.size() != imp.input.force.size() || imp.time.empty()
+            || std::abs(imp.time.front() - e.first) > 1e-12)
+            ts::test::fail(__FILE__, __LINE__, std::string("time not kept from ") + e.file);
+    }
+}
+
+TS_CASE(a_date_column_is_not_taken_for_time)
+{
+    // The German MTS 793 file starts with "Datum" in days, before its
+    // running time: a date, not the time the force was sampled at.
+    const auto r = readTable(fixture("mts/mts793-german.dat"));
+    TS_REQUIRE(r.table.has_value());
+    TS_CHECK(guessTimeColumn(*r.table) == "Laufzeit");
+}
+
+TS_CASE(a_time_column_in_milliseconds_is_kept_in_seconds_at_its_own_uneven_steps)
+{
+    // Hand-written: 0, 250, 500, 1750 ms. The last step is five times the
+    // others, so a time made up from a constant rate cannot pass.
+    const auto r = readTable(fixture("import/time-ms.csv"));
+    TS_REQUIRE(r.table.has_value());
+    const TensionImport imp = mapped(*r.table);
+    TS_REQUIRE(imp.error.isEmpty());
+    TS_CHECK(imp.timeColumn == "Elapsed Time");
+    TS_CHECK(imp.timeUnit == "ms");
+    TS_REQUIRE(imp.time.size() == 4);
+    TS_NEAR(imp.time[0], 0.0, 1e-15);
+    TS_NEAR(imp.time[1], 0.25, 1e-15);
+    TS_NEAR(imp.time[2], 0.5, 1e-15);
+    TS_NEAR(imp.time[3], 1.75, 1e-15);
+    TS_CHECK(imp.notes.join("\n").contains("\"Elapsed Time\" taken as the machine's time"));
+}
+
+TS_CASE(two_columns_that_could_be_time_keep_no_time_and_say_why)
+{
+    const auto r = readTable(fixture("import/two-times.csv"));
+    TS_REQUIRE(r.table.has_value());
+    QString why;
+    TS_CHECK(guessTimeColumn(*r.table, &why).isEmpty());
+    TS_CHECK(why.contains("2 columns could be time"));
+    const TensionImport imp = mapped(*r.table);
+    TS_CHECK(imp.error.isEmpty());  // time is optional: the import goes on
+    TS_CHECK(imp.timeColumn.isEmpty());
+    TS_CHECK(imp.time.empty());
+    TS_CHECK(imp.notes.join("\n").contains("2 columns could be time"));
+
+    TensionMapping m;
+    m.time = "Test Time";
+    const TensionImport chosen = mapped(*r.table, m);
+    TS_REQUIRE(chosen.error.isEmpty());
+    TS_REQUIRE(chosen.time.size() == 3);
+    TS_NEAR(chosen.time[2], 5.2, 1e-15);
+}
+
+TS_CASE(a_time_column_in_a_unit_tensense_does_not_read_keeps_no_time_and_says_so)
+{
+    const auto r = readTable(fixture("import/time-unknown-unit.csv"));
+    TS_REQUIRE(r.table.has_value());
+    const TensionImport imp = mapped(*r.table);
+    TS_CHECK(imp.error.isEmpty());
+    TS_CHECK(imp.time.empty());
+    TS_CHECK(imp.notes.join("\n").contains("\"ticks\""));
+
+    // Named by the person with a unit TenSense reads, it is kept.
+    TensionMapping m;
+    m.time = "Time";
+    m.timeUnit = "min";
+    const TensionImport given = mapped(*r.table, m);
+    TS_REQUIRE(given.error.isEmpty());
+    TS_REQUIRE(given.time.size() == 3);
+    TS_NEAR(given.time[1], 420.0, 1e-12);
+}
+
+TS_CASE(a_named_time_column_that_is_not_in_the_file_is_refused)
+{
+    const auto r = readTable(fixture("import/time-ms.csv"));
+    TS_REQUIRE(r.table.has_value());
+    TensionMapping m;
+    m.time = "Clock";
+    const TensionImport imp = mapped(*r.table, m);
+    TS_CHECK(imp.error.contains("no column named \"Clock\" for time"));
+}
+
+TS_CASE(a_named_time_column_in_a_unit_tensense_does_not_read_is_refused)
+{
+    // Guessed, an unreadable unit is passed over; named, it is a mistake to say.
+    const auto r = readTable(fixture("import/time-unknown-unit.csv"));
+    TS_REQUIRE(r.table.has_value());
+    TensionMapping m;
+    m.time = "Time";
+    const TensionImport imp = mapped(*r.table, m);
+    TS_CHECK(imp.error.contains("no known time unit"));
+}
+
+TS_CASE(choosing_no_time_column_keeps_none_even_when_the_file_has_one)
+{
+    const auto r = readTable(fixture("import/time-ms.csv"));
+    TS_REQUIRE(r.table.has_value());
+    TensionMapping m;
+    m.noTime = true;
+    const TensionImport imp = mapped(*r.table, m);
+    TS_REQUIRE(imp.error.isEmpty());
+    TS_CHECK(imp.timeColumn.isEmpty());
+    TS_CHECK(imp.time.empty());
+}
+
+TS_CASE(a_file_without_a_time_column_imports_with_no_time)
+{
+    const auto r = readTable(fixture("import/no-units.csv"));
+    TS_REQUIRE(r.table.has_value());
+    TensionMapping m;
+    m.forceUnit = "kN";
+    m.extensionUnit = "mm";
+    const TensionImport imp = mapped(*r.table, m);
+    TS_REQUIRE(imp.error.isEmpty());
+    TS_CHECK(imp.timeColumn.isEmpty());
+    TS_CHECK(imp.time.empty());
+}
+
 int main() { return ts::test::run(); }

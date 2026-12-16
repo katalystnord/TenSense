@@ -222,6 +222,15 @@ QWidget *MainWindow::buildInputs()
     df->addRow(tr("Force unit"), m_forceUnit);
     df->addRow(tr("Extension column"), m_extColumn);
     df->addRow(tr("Extension unit"), m_extUnit);
+    // The machine's own time, kept in the record for joining camera frames
+    // to the force by time. Optional, so "None" is a real choice; its unit
+    // is shown only once a column is chosen.
+    m_timeColumn = new QComboBox;
+    m_timeUnit = new QComboBox;
+    m_timeColumn->setObjectName(QStringLiteral("timeColumn"));
+    m_timeUnit->setObjectName(QStringLiteral("timeUnit"));
+    df->addRow(tr("Time column"), m_timeColumn);
+    df->addRow(tr("Time unit"), m_timeUnit);
     m_readNotes = wrapped({}, "readNotes");
     m_readNotes->setStyleSheet(QStringLiteral("color: palette(placeholder-text);"));
     m_readNotes->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -232,6 +241,9 @@ QWidget *MainWindow::buildInputs()
     m_extUnit->addItem(tr("Choose..."), QString());
     for (const QString &u : ts::core::knownUnits("length") + ts::core::knownUnits("strain"))
         m_extUnit->addItem(u, u);
+    m_timeUnit->addItem(tr("Choose..."), QString());
+    for (const QString &u : ts::core::knownUnits("time"))
+        m_timeUnit->addItem(u, u);
     // Optional: the machine's own compliance, taken out of the displacement.
     m_complianceButton = new QPushButton(tr("Machine compliance..."));
     m_complianceButton->setObjectName(QStringLiteral("complianceButton"));
@@ -313,14 +325,28 @@ QWidget *MainWindow::buildInputs()
     // Nothing in it may make the panel wider than it shows (the walkthrough
     // checks): every list and label sizes down.
     for (QComboBox *c : {m_fileSpecimen, m_forceColumn, m_extColumn, m_profile, m_forceUnit,
-                         m_extUnit, m_shape, m_deflectionAt}) {
+                         m_extUnit, m_timeColumn, m_timeUnit, m_shape, m_deflectionAt}) {
         c->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         c->setMinimumContentsLength(10);
     }
 
     // Every edit goes to the session and the outcome is redrawn.
-    for (QComboBox *c : {m_forceColumn, m_forceUnit, m_extColumn, m_extUnit, m_deflectionAt})
+    for (QComboBox *c : {m_forceColumn, m_forceUnit, m_extColumn, m_extUnit, m_timeUnit,
+                         m_deflectionAt})
         connect(c, &QComboBox::currentIndexChanged, this, [this] { readInputs(); });
+    // Another time column: its unit as the file states it, when TenSense
+    // reads that unit; otherwise left to choose.
+    connect(m_timeColumn, &QComboBox::currentIndexChanged, this, [this] {
+        if (m_updating)
+            return;
+        const auto *t = m_session.table();
+        const QString column = m_timeColumn->currentData().toString();
+        const QString unit = t && !column.isEmpty() ? ts::core::columnUnit(*t, column) : QString();
+        m_updating = true;
+        select(m_timeUnit, ts::core::siFactor(unit, "time") ? unit : QString());
+        m_updating = false;
+        readInputs();
+    });
     // Another specimen of the file: read it afresh, as a new file.
     connect(m_fileSpecimen, &QComboBox::currentIndexChanged, this, [this] {
         const QString title = m_fileSpecimen->currentData().toString();
@@ -541,9 +567,9 @@ void MainWindow::showSession()
             select(m_fileSpecimen, t->fileSpecimen);
     }
     m_dataForm->setRowVisible(m_fileSpecimen, several);
-    for (QComboBox *c : {m_forceColumn, m_extColumn}) {
+    for (QComboBox *c : {m_forceColumn, m_extColumn, m_timeColumn}) {
         c->clear();
-        c->addItem(tr("Choose..."), QString());
+        c->addItem(c == m_timeColumn ? tr("None") : tr("Choose..."), QString());
         if (t)
             for (int i = 0; i < t->names.size(); ++i)
                 // A name the file repeats is one choice: the name means the
@@ -557,6 +583,9 @@ void MainWindow::showSession()
     select(m_extColumn, m_session.mapping.extensionColumn);
     select(m_forceUnit, m_session.mapping.forceUnit);
     select(m_extUnit, m_session.mapping.extensionUnit);
+    select(m_timeColumn, m_session.mapping.timeColumn);
+    select(m_timeUnit, m_session.mapping.timeUnit);
+    m_dataForm->setRowVisible(m_timeUnit, !m_session.mapping.timeColumn.isEmpty());
     m_readNotes->setText(m_session.notes().join("\n"));
 
     const Specimen &s = m_session.specimen;
@@ -658,6 +687,9 @@ void MainWindow::readInputs()
     m.forceUnit = m_forceUnit->currentData().toString();
     m.extensionColumn = m_extColumn->currentData().toString();
     m.extensionUnit = m_extUnit->currentData().toString();
+    m.timeColumn = m_timeColumn->currentData().toString();
+    m.timeUnit = m_timeUnit->currentData().toString();
+    m_dataForm->setRowVisible(m_timeUnit, !m.timeColumn.isEmpty());
 
     Specimen &s = m_session.specimen;
     s.id = m_id->text().trimmed();
@@ -695,6 +727,7 @@ void MainWindow::refresh()
         {"fileSpecimen", m_fileSpecimen},
         {"forceColumn", m_forceColumn}, {"forceUnit", m_forceUnit},
         {"extensionColumn", m_extColumn}, {"extensionUnit", m_extUnit},
+        {"timeColumn", m_timeColumn}, {"timeUnit", m_timeUnit},
         {"gaugeLength", m_gauge}, {"profile", m_profile}, {"span", m_span},
         {"loadingSpan", m_loadingSpan}, {"deflectionAt", m_deflectionAt},
         {"compliance", m_complianceButton}};

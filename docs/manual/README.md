@@ -114,6 +114,14 @@ choose: pick the column or unit from the list.
 The extension may be a length (mm, m, in) or a strain (%, mm/mm). A
 strain needs no gauge length.
 
+**Time column** is the machine's own clock (Time, Zeit, Laufzeit,
+Temps, Tempo and others), in s, ms or min. It is optional and nothing
+waits on it: when the file names one column as time and states a unit
+TenSense reads, it is chosen for you; otherwise it stays **None** and the
+notes say why. A record keeps it beside every channel, so frames from a
+separate camera can later be matched to the force by time (SurView does
+this). Choose **None** to leave it out.
+
 ![A file opened: the columns and units are found, the bar asks for the specimen's width and thickness](images/opened.png)
 
 ### 3. Specimen

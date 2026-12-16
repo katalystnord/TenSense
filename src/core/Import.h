@@ -82,6 +82,14 @@ struct TensionMapping {
     // length: the columns and units are mapped and the geometry left at 0
     // (the gauge length at 1 for a strain column).
     bool needsGeometry = true;
+    // The machine's own time column, kept beside the record's channels as
+    // t_source_s (test record spec, section 4). Optional: a file without one
+    // imports exactly as before. Empty: found by name, and left out (with a
+    // note) when the name finds several or the unit is not a time; named
+    // here, a missing column or an unreadable unit is an error instead.
+    QString time;
+    QString timeUnit;     // overrides the file's; empty: from the file
+    bool noTime = false;  // the person chose no time column
 };
 
 struct TensionImport {
@@ -89,6 +97,10 @@ struct TensionImport {
     QString forceColumn, extensionColumn;
     QString forceUnit, extensionUnit;  // as used, from the file or the mapping
     bool extensionIsStrain = false;    // the column was a strain (%): gauge length 1
+    // The machine's time, one per sample, in seconds as the machine counted
+    // them: its own zero, never shifted. Empty when no time column was used.
+    QString timeColumn, timeUnit;
+    std::vector<double> time;
     QStringList notes;   // how each choice was made, for the report
     QString error;       // non-empty: nothing usable was produced
 };
@@ -101,6 +113,7 @@ TensionImport toTension(const Table &table, const TensionMapping &mapping);
 // toTension() uses; empty when no column or several fit, with why.
 QString guessForceColumn(const Table &table, QString *why = nullptr);
 QString guessExtensionColumn(const Table &table, QString *why = nullptr);
+QString guessTimeColumn(const Table &table, QString *why = nullptr);
 // The unit the file states for a column (units row, or a known unit after
 // the last underscore of its name); empty when it states none.
 QString columnUnit(const Table &table, const QString &column);

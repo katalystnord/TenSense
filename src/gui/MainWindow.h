@@ -91,6 +91,7 @@ private:
     QComboBox *m_fileSpecimen = nullptr;  // shown only for a file of several specimens
     QComboBox *m_forceColumn = nullptr, *m_forceUnit = nullptr;
     QComboBox *m_extColumn = nullptr, *m_extUnit = nullptr;
+    QComboBox *m_timeColumn = nullptr, *m_timeUnit = nullptr;
     QLabel *m_readNotes = nullptr;
     QFormLayout *m_dataForm = nullptr;
     QPushButton *m_complianceButton = nullptr, *m_clearCompliance = nullptr;

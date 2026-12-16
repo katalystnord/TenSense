@@ -53,6 +53,10 @@ struct OpenedRecord {
     QString sourceFile;            // relative to dir
     QString fileSpecimen;          // which of its specimens side by side; empty when one
     QString forceColumn, extensionColumn, forceUnit, extensionUnit;
+    // The machine's own time column and its samples in seconds (t_source_s);
+    // all empty when the record keeps none.
+    QString timeColumn, timeUnit;
+    std::vector<double> sourceTime;
     QJsonObject results;           // as stored
     QStringList problems;          // listed files that changed or are missing
     QStringList unlisted;          // files present that the manifest does not list

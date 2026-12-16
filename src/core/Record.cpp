@@ -79,14 +79,17 @@ struct Writer {
     }
 };
 
+// t_source_s is the machine's own clock (test record spec, section 4), last
+// so that a reader counting columns from the left still finds the others
+// where release 0.3 put them; empty when no time column was used.
 QByteArray channelCsv(const QString &siColumn, const std::vector<double> &raw,
-                      const std::vector<double> &si)
+                      const std::vector<double> &si, const std::vector<double> &sourceTime)
 {
-    QByteArray out = "t_device_s,t_host_s,raw," + siColumn.toUtf8() + "\n";
+    QByteArray out = "t_device_s,t_host_s,raw," + siColumn.toUtf8() + ",t_source_s\n";
     for (std::size_t i = 0; i < si.size(); ++i) {
         // An imported file has no device or host arrival times: both empty.
         out += ",," + number(i < raw.size() ? raw[i] : NAN).toUtf8() + "," + number(si[i]).toUtf8()
-               + "\n";
+               + "," + number(i < sourceTime.size() ? sourceTime[i] : NAN).toUtf8() + "\n";
     }
     return out;
 }
@@ -261,9 +264,11 @@ QString writeRecord(const QString &dir, const Table &source, const TensionImport
     if (imported.extensionIsStrain)
         for (double &v : extSiValues)
             v /= imported.input.gaugeLength;  // 1 by construction: stored as strain
-    w.write("channels/force.csv", channelCsv("force_N", source.columns[fc], imported.input.force),
+    w.write("channels/force.csv",
+            channelCsv("force_N", source.columns[fc], imported.input.force, imported.time),
             {{"role", "channel"}, {"channel", "force"}});
-    w.write("channels/" + extId + ".csv", channelCsv(extSi, source.columns[ec], extSiValues),
+    w.write("channels/" + extId + ".csv",
+            channelCsv(extSi, source.columns[ec], extSiValues, imported.time),
             {{"role", "channel"}, {"channel", extId}});
 
     // Where a channel came from: the file, its column and unit, and which of
@@ -272,6 +277,10 @@ QString writeRecord(const QString &dir, const Table &source, const TensionImport
         QJsonObject o{{"file", sourceRel}, {"column", column}, {"unit", fileUnit}};
         if (!source.fileSpecimen.isEmpty())
             o["specimen_in_file"] = source.fileSpecimen;
+        if (!imported.timeColumn.isEmpty()) {
+            o["time_column"] = imported.timeColumn;
+            o["time_unit"] = imported.timeUnit;
+        }
         return o;
     };
     auto channel = [&](const QString &quantity, const QString &unit, const QString &column,
@@ -279,7 +288,8 @@ QString writeRecord(const QString &dir, const Table &source, const TensionImport
         return QJsonObject{{"quantity", quantity},
                            {"unit", unit},
                            {"kind", "measured"},
-                           {"timestamps", "none"},
+                           // "source": the machine's own clock, in t_source_s
+                           {"timestamps", imported.timeColumn.isEmpty() ? "none" : "source"},
                            {"calibration", QJsonValue()},
                            {"source", sourceOf(column, fileUnit)}};
     };
@@ -489,10 +499,19 @@ OpenedRecord openRecord(const QString &dirIn)
     r.forceUnit = fsrc.value("unit").toString();
     r.extensionColumn = esrc.value("column").toString();
     r.extensionUnit = esrc.value("unit").toString();
+    r.timeColumn = fsrc.value("time_column").toString();
+    r.timeUnit = fsrc.value("time_unit").toString();
 
     if (!readChannel(dir + "/channels/force.csv", "force_N", &r.input.force, &err)
         || !readChannel(dir + "/channels/" + extId + ".csv", strain ? "strain_1" : disp + "_m",
                         &r.input.extension, &err)) {
+        r.error = err;
+        return r;
+    }
+    // The machine's time, where the record keeps one. A record from before
+    // t_source_s has no such column and opens with none.
+    if (!r.timeColumn.isEmpty()
+        && !readChannel(dir + "/channels/force.csv", "t_source_s", &r.sourceTime, &err)) {
         r.error = err;
         return r;
     }

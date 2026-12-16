@@ -126,6 +126,97 @@ TS_CASE(a_column_without_a_unit_asks_for_its_unit)
     TS_CHECK(s.next().field == "extensionUnit");
 }
 
+// --- The machine's own time ---------------------------------------------------
+// Negative check (2026-12-16): run against Session.cpp before it chose a time
+// column, the first, third and fifth cases below failed. A first version that
+// found the time through a trial import passed them all but failed
+// the_time_column_is_chosen_even_while_the_force_is_still_to_be_chosen: the
+// trial stopped at the undecided force and never reached the time.
+
+TS_CASE(the_machines_time_column_is_taken_from_the_file_and_said_so)
+{
+    Session s;
+    TS_REQUIRE(s.openData(fixture("import/time-ms.csv")).isEmpty());
+    TS_CHECK(s.mapping.timeColumn == "Elapsed Time");
+    TS_CHECK(s.mapping.timeUnit == "ms");
+    TS_CHECK(!s.notes().filter("\"Elapsed Time\" taken as the machine's time").isEmpty());
+}
+
+TS_CASE(a_time_column_that_cannot_be_read_is_left_unchosen_and_never_blocks)
+{
+    // Two candidates, or one in a unit TenSense does not read: no time is
+    // chosen, the note says why, and the analysis is not held up for it.
+    for (const char *f : {"import/two-times.csv", "import/time-unknown-unit.csv"}) {
+        Session s;
+        s.profile = "iso-6892-1-2019";
+        TS_REQUIRE(s.openData(fixture(f)).isEmpty());
+        if (!s.mapping.timeColumn.isEmpty())
+            ts::test::fail(__FILE__, __LINE__, std::string("time chosen in ") + f);
+        s.specimen.shape = Specimen::Shape::GivenArea;
+        s.specimen.area = 20e-6;
+        s.specimen.gaugeLength = 50e-3;
+        const Step n = s.next();
+        if (n.field == "timeColumn" || n.field == "timeUnit")
+            ts::test::fail(__FILE__, __LINE__, std::string("time blocks ") + f);
+    }
+}
+
+TS_CASE(the_time_column_is_chosen_even_while_the_force_is_still_to_be_chosen)
+{
+    // Two force columns: the force waits for the person; the time does not.
+    Session s;
+    TS_REQUIRE(s.openData(fixture("import/two-forces.csv")).isEmpty());
+    TS_CHECK(s.mapping.forceColumn.isEmpty());
+    TS_CHECK(s.mapping.timeColumn == "time_s");
+    TS_CHECK(s.mapping.timeUnit == "s");
+}
+
+TS_CASE(a_time_column_chosen_without_a_unit_asks_for_its_unit)
+{
+    Session s;
+    s.profile = "iso-6892-1-2019";
+    TS_REQUIRE(s.openData(fixture("import/time-unknown-unit.csv")).isEmpty());
+    s.specimen.shape = Specimen::Shape::GivenArea;
+    s.specimen.area = 20e-6;
+    s.specimen.gaugeLength = 50e-3;
+    s.mapping.timeColumn = "Time";
+    s.mapping.timeUnit = "ticks";
+    const Step n = s.next();
+    TS_CHECK(n.field == "timeUnit");
+    TS_CHECK(n.text.contains("no time column"));  // the way out is named
+    s.mapping.timeUnit = "s";
+    TS_CHECK(s.next().ready);
+}
+
+TS_CASE(a_saved_record_keeps_the_machines_time_and_opens_with_it_chosen)
+{
+    QTemporaryDir tmp;
+    Session s;
+    readySynthetic(s);
+    s.specimen.id = "RO-T";
+    TS_CHECK(s.mapping.timeColumn == "time_s");
+    TS_REQUIRE(s.analyse());
+    TS_REQUIRE(s.saveRecord(tmp.path() + "/RO-T").isEmpty());
+    Session r;
+    TS_REQUIRE(r.openRecord(tmp.path() + "/RO-T").isEmpty());
+    TS_CHECK(r.mapping.timeColumn == "time_s");
+    TS_CHECK(r.mapping.timeUnit == "s");
+}
+
+TS_CASE(choosing_no_time_column_saves_a_record_without_one)
+{
+    QTemporaryDir tmp;
+    Session s;
+    readySynthetic(s);
+    s.specimen.id = "RO-N";
+    s.mapping.timeColumn.clear();
+    TS_REQUIRE(s.analyse());
+    TS_REQUIRE(s.saveRecord(tmp.path() + "/RO-N").isEmpty());
+    Session r;
+    TS_REQUIRE(r.openRecord(tmp.path() + "/RO-N").isEmpty());
+    TS_CHECK(r.mapping.timeColumn.isEmpty());
+}
+
 TS_CASE(a_file_that_is_not_a_table_is_refused_and_nothing_changes)
 {
     Session s;
@@ -225,6 +316,8 @@ TS_CASE(known_units_cover_the_importers_table)
     TS_CHECK(knownUnits("force").contains("lbf"));
     TS_CHECK(knownUnits("length").contains("mm"));
     TS_CHECK(knownUnits("strain").contains("%"));
+    // The units the window offers for a machine's time column.
+    TS_CHECK(knownUnits("time") == QStringList({"s", "ms", "min"}));
 }
 
 // --- Compression and bending (Phase 3) -------------------------------------------

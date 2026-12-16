@@ -82,6 +82,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption extOpt("extension", "Name of the extension, deformation or deflection column (found by name if not given).", "column");
     const QCommandLineOption forceUnitOpt("force-unit", "Unit of the force column, if the file does not say (N, kN).", "unit");
     const QCommandLineOption extUnitOpt("extension-unit", "Unit of the extension column, if the file does not say (mm, %).", "unit");
+    const QCommandLineOption timeOpt("time", "Name of the machine's time column, kept in a record as t_source_s (found by name if not given; \"none\" for no time).", "column");
+    const QCommandLineOption timeUnitOpt("time-unit", "Unit of the time column, if the file does not say (s, ms, min).", "unit");
     const QCommandLineOption areaOpt("area", "Original cross-section S0 with its unit, e.g. \"120.6 mm2\".", "quantity");
     const QCommandLineOption gaugeOpt("gauge-length", "Length the extension or compression is measured over, with its unit: the extensometer's gauge length, or a compression specimen's height between the platens, e.g. \"50 mm\".", "quantity");
     const QCommandLineOption widthOpt("width", "Specimen width, e.g. \"10 mm\" (rectangular specimens, and every bend specimen).", "quantity");
@@ -96,7 +98,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption recordOpt("record", "Save the test as a record in this new or empty folder.", "folder");
     const QCommandLineOption pmdOpt("pmd", "Tension: write the test as JSON-LD for Platform MaterialDigital (PMDco 3.1.2, TTO 3.0.0).", "path");
     const QCommandLineOption vtpOpt("vtp", "Write the analysed curve as VTK XML PolyData (.vtp), for ParaView and PyVista.", "path");
-    parser.addOptions({specimenOpt, profileOpt, listOpt, forceOpt, extOpt, forceUnitOpt, extUnitOpt, areaOpt,
+    parser.addOptions({specimenOpt, profileOpt, listOpt, forceOpt, extOpt, forceUnitOpt, extUnitOpt, timeOpt, timeUnitOpt, areaOpt,
                        gaugeOpt, widthOpt, thicknessOpt, spanOpt, loadingSpanOpt, deflectionAtOpt,
                        complianceOpt, jsonOpt, csvOpt, freecadOpt, vtpOpt, pmdOpt, recordOpt});
     parser.process(app);
@@ -135,6 +137,14 @@ int main(int argc, char *argv[])
         session.mapping.forceUnit = parser.value(forceUnitOpt);
     if (parser.isSet(extUnitOpt))
         session.mapping.extensionUnit = parser.value(extUnitOpt);
+    if (parser.isSet(timeOpt)) {
+        const QString t = parser.value(timeOpt);
+        session.mapping.timeColumn = t == "none" ? QString() : t;
+        if (!session.mapping.timeColumn.isEmpty())
+            session.mapping.timeUnit = ts::core::columnUnit(table, t);
+    }
+    if (parser.isSet(timeUnitOpt))
+        session.mapping.timeUnit = parser.value(timeUnitOpt);
 
     auto length = [&](const QCommandLineOption &o, std::optional<double> &into) -> QString {
         if (!parser.isSet(o))

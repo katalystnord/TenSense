@@ -107,13 +107,15 @@ One row per sample, in arrival order. Columns:
 | `t_host_s` | Host arrival time, seconds from `start.host_utc`. Always present. |
 | `raw` | Raw reading as the device delivered it (counts, steps, or the value of an imported file). |
 | `<quantity>_<unit>` | The calibrated value, e.g. `force_N`, `position_m`, `strain_1`. Empty when no calibration applies. |
+| `t_source_s` | The machine's own time for an imported sample, in seconds, from the export's time column (section 12). Empty when none was used. Last, so that the columns before it stay where release 0.3 put them. |
 
 **Imported channels** (1.0 as written by release 0.1): a file imported
 from a machine's export has no host arrival times and usually no device
 clock TenSense can vouch for, so both time columns are empty, never
 invented; `start.host_utc` is `null`, and `timestamps` in test.json is
-`none`. The file itself is kept verbatim under `source/`, time column
-included. A channel whose source column is a strain (e.g. in %) is
+`none`, or `source` when the export's own time column is carried in
+`t_source_s` (section 12). The file itself is kept verbatim under
+`source/`, time column included. A channel whose source column is a strain (e.g. in %) is
 written as `channels/strain.csv` with a `strain_1` column.
 
 Each channel is described in `test.json` (section 5.4): quantity, unit,
@@ -322,3 +324,28 @@ chooses. They are views of the record, not part of it.
   file holds several specimens side by side: the title of the one the
   channel was read from. Opening the record reads that specimen of the
   kept file again.
+
+## 12. Addition: the machine's own time (additive, 2026-12-16)
+
+David, 2026-12-16: an imported machine export's time column was kept only
+in the verbatim copy under `source/`, so frames from a separate camera
+could not be joined to the force by time (SurView's field export spec,
+section 5, route A by time). Now:
+
+- Each channel file gains a last column, **`t_source_s`**: the export's
+  time column in seconds, converted from its stated unit (s, sec, ms,
+  min) and nothing else. Its zero is the machine's, never shifted to the
+  record's start. Empty in every row when no time column was used.
+- It is **not** `t_device_s`: TenSense does not vouch for the machine's
+  clock, so the record keeps it apart and says whose it is. A channel's
+  `timestamps` is `source` when `t_source_s` is filled, else `none`.
+- The channel's `source` gains **`time_column`** and **`time_unit`**: the
+  export's column name and unit as written.
+- Which column: found by its name (time, zeit, temps, tempo, tiempo, tid,
+  czas, 時間; a date is not a time) when exactly one column matches and
+  its unit is one TenSense reads. When several match, or the unit is not
+  read, no time is kept and the import's notes say why; the import itself
+  goes on. A person may name the column and its unit, or choose none;
+  a named column that is missing, or in an unread unit, is refused.
+- Older records open unchanged: no `time_column`, no `t_source_s`, no
+  time.

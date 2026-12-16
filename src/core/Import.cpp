@@ -288,6 +288,16 @@ const std::vector<QRegularExpression> &extensionTiers()
     return tiers;
 }
 
+// The machine's own clock: elapsed, running or test time in the languages
+// the exports come in. A date ("Datum", in days) is not a time the force was
+// sampled at, and is not named here.
+QList<int> timeCandidates(const QStringList &names)
+{
+    static const QRegularExpression re(R"(time|zeit|temps|tempo|tiempo|\btid\b|czas|時間)",
+                                       QRegularExpression::CaseInsensitiveOption);
+    return matching(names, re);
+}
+
 QList<int> extensionCandidates(const QStringList &names)
 {
     for (const auto &re : extensionTiers()) {
@@ -825,6 +835,42 @@ TensionImport toTension(const Table &t, const TensionMapping &m)
         out.input.force.push_back(v * *ff);
     for (double v : t.columns[ec])
         out.input.extension.push_back(v * ef);
+
+    // --- The machine's time (optional) ------------------------------------------
+    if (m.noTime)
+        return out;
+    int tc = -1;
+    if (!m.time.isEmpty()) {
+        tc = findColumn(t.names, m.time);
+        if (tc < 0)
+            return fail("no column named \"" + m.time + "\" for time; " + listColumns(t.names));
+    } else {
+        const QList<int> hits = timeCandidates(t.names);
+        if (hits.size() > 1) {
+            out.notes << QString("%1 columns could be time; none is kept as the machine's time "
+                                 "until one is named")
+                             .arg(hits.size());
+            return out;
+        }
+        if (hits.isEmpty())
+            return out;
+        tc = hits.front();
+    }
+    const QString tu = unitOf(tc, m.timeUnit);
+    const auto tf = siFactor(tu, "time");
+    if (!tf) {
+        if (!m.time.isEmpty())
+            return fail("no known time unit for column \"" + t.names[tc] + "\" (found \"" + tu
+                        + "\"); give one, e.g. s");
+        out.notes << "\"" + t.names[tc] + "\" looks like the machine's time, but its unit \"" + tu
+                         + "\" is not one TenSense reads; no time is kept";
+        return out;
+    }
+    out.timeColumn = t.names[tc];
+    out.timeUnit = tu;
+    for (double v : t.columns[tc])
+        out.time.push_back(v * *tf);
+    out.notes << "\"" + out.timeColumn + "\" taken as the machine's time, in " + tu;
     return out;
 }
 
@@ -850,6 +896,11 @@ QString guessForceColumn(const Table &t, QString *why)
 QString guessExtensionColumn(const Table &t, QString *why)
 {
     return guess(t, extensionCandidates(t.names), "extension", why);
+}
+
+QString guessTimeColumn(const Table &t, QString *why)
+{
+    return guess(t, timeCandidates(t.names), "time", why);
 }
 
 QString columnUnit(const Table &t, const QString &column)
@@ -905,6 +956,7 @@ QStringList knownUnits(const QString &dimension)
         {"length", {"mm", "m", "cm", "um", "in"}},
         {"strain", {"%", "1", "mm/mm"}},
         {"area", {"mm2", "m2", "cm2", "in2"}},
+        {"time", {"s", "ms", "min"}},
     };
     QStringList out;
     const auto it = order.find(dimension);
