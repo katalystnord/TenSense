@@ -222,7 +222,10 @@ criteria met and verified by driving the real thing.
 - **2026-12-16 (David):** the ParaView record reader is removed (nobody
   opens testing-machine data in ParaView; ParaView is for fields), and
   the analysed curve is exported as CSV for spreadsheets
-  (exports-v1, section 3a). Releases attach only the AppImage.
+  (exports-v1, section 3a). Releases attach only the AppImage. Its style
+  (decimal mark, column separator) is a preference in File > Options, the
+  first one TenSense has, so a Swedish or German spreadsheet opens it as
+  a table.
 
 ### Planned, place in the order to be decided: series and materials
 

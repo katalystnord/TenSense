@@ -183,6 +183,20 @@
 #     it_came_from_and_what_was_found.
 #   - the SI columns at 8 digits instead of round-trip: red, both the SI
 #     case (exact read-back) and the empty-cell case.
+# NEGATIVE CHECKS, 2026-12-16, the CSV style as a preference (File > Options):
+#   - test_exports' four style cases, test_preferences (6 of 7; the no-file
+#     case passes against a stub, which is its point), the two CLI style
+#     cases and the walkthrough's three Options cases: written first, red.
+#     (The first run of the semicolon case also caught a real fault: the
+#     "# " description used semicolons, which split it across cells.)
+#   Then each part broken in turn, and put back:
+#   - the comma between columns left on offer with a decimal comma, the
+#     export ignoring the preference, a damaged file not said on screen:
+#     each red, main_window_walkthrough.
+#   - a newer preferences version accepted, the separator and decimal
+#     swapped on load: each red, preferences_kept_between_sessions.
+#   - the decimal comma not written, a comma always between columns: each
+#     red, exports_for_freecad_calculix_and_vtk.
 # The ParaView record reader (tools/paraview/) and its flatpak test,
 # paraview_opens_a_record_and_refuses_a_changed_one, were removed the same
 # day (David): nobody opens testing-machine data in ParaView. The curve's
@@ -273,6 +287,11 @@ target_link_libraries(test_exports PRIVATE ts_core VTK::IOXML VTK::CommonDataMod
 target_compile_definitions(test_exports PRIVATE
     TS_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 add_test(NAME exports_for_freecad_calculix_and_vtk COMMAND test_exports)
+
+# --- Preferences: how exports are written, kept between sessions ------------
+add_executable(test_preferences test_preferences.cpp)
+target_link_libraries(test_preferences PRIVATE ts_core)
+add_test(NAME preferences_kept_between_sessions COMMAND test_preferences)
 
 # --- Reference curves from PlotTracer (ts_core) -----------------------------
 add_executable(test_references test_references.cpp)
@@ -457,6 +476,25 @@ add_test(NAME cli_writes_the_curve_as_csv
 set_tests_properties(cli_writes_the_curve_as_csv PROPERTIES
     PASS_REGULAR_EXPRESSION "^# TenSense [^\n]*ro-continuous\.csv.*\nstrain,stress_Pa,force_N,strain_percent,stress_MPa,t_source_s\n0,0,0,0,0,0\n"
     FAIL_REGULAR_EXPRESSION "Profile:  ")
+
+# The CSV style from the command line (exports-v1 section 3a): the window's
+# preference is not read here, so a script writes the same file on every
+# machine. A comma for both is refused, and says why.
+add_test(NAME cli_writes_the_curve_csv_with_semicolons_and_decimal_commas
+         COMMAND ts-analyse --profile iso-6892-1-2019 --area "78.54 mm2" --gauge-length "50 mm"
+                 --csv-separator semicolon --csv-decimal comma
+                 --curve-csv - ${TS_SYN}/ro-continuous.csv)
+set_tests_properties(cli_writes_the_curve_csv_with_semicolons_and_decimal_commas PROPERTIES
+    PASS_REGULAR_EXPRESSION "\nstrain;stress_Pa;force_N;strain_percent;stress_MPa;t_source_s\n0;0;0;0;0;0\n2,4999999999999998e-06;499999,99999999994;39,269999999999996;0,00025;0,5;0,05\n")
+add_test(NAME cli_refuses_a_comma_for_decimals_and_columns
+         COMMAND ts-analyse --profile iso-6892-1-2019 --area "78.54 mm2" --gauge-length "50 mm"
+                 --csv-decimal comma --curve-csv - ${TS_SYN}/ro-continuous.csv)
+set_tests_properties(cli_refuses_a_comma_for_decimals_and_columns PROPERTIES
+    PASS_REGULAR_EXPRESSION "semicolon or a tab between columns")
+add_test(NAME cli_refuses_a_comma_for_decimals_and_columns_exits_non_zero
+         COMMAND ts-analyse --profile iso-6892-1-2019 --area "78.54 mm2" --gauge-length "50 mm"
+                 --csv-decimal comma --curve-csv - ${TS_SYN}/ro-continuous.csv)
+set_tests_properties(cli_refuses_a_comma_for_decimals_and_columns_exits_non_zero PROPERTIES WILL_FAIL TRUE)
 
 # ts-analyse --record writes a record a reader can open: its manifest lists
 # the curve as .vtp.

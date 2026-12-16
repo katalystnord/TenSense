@@ -401,4 +401,97 @@ TS_CASE(a_sample_with_no_stress_or_strain_is_an_empty_cell_and_keeps_its_row)
     TS_CHECK(c.rows[8][1].toDouble() == a.stress[8]);
 }
 
+// --- The CSV style, a preference (2026-12-16) -------------------------------
+
+namespace {
+
+// Read a curve CSV of a given style. Written for the test, not shared with
+// TenSense's importer, so the importer cannot agree with a wrong writer.
+CsvCurve readCsvAs(const QString &text, QChar sep)
+{
+    CsvCurve c;
+    for (const QString &l : text.split('\n', Qt::SkipEmptyParts)) {
+        if (c.header.isEmpty() && l.startsWith("# "))
+            c.comments << l.mid(2);
+        else if (c.header.isEmpty())
+            c.header = l.split(sep);
+        else
+            c.rows.push_back(l.split(sep, Qt::KeepEmptyParts));
+    }
+    return c;
+}
+
+double decimalComma(QString cell) { return cell.replace(',', '.').toDouble(); }
+
+} // namespace
+
+TS_CASE(the_curve_csv_in_the_european_style_has_semicolons_and_decimal_commas)
+{
+    Session s = tension();
+    TS_REQUIRE(s.analysis().has_value());
+    const Analysis &a = *s.analysis();
+    const QString text = curveCsv(a, CsvFormat{';', ','});
+    const CsvCurve c = readCsvAs(text, ';');
+    TS_CHECK(c.header == QStringList({"strain", "stress_Pa", "force_N", "strain_percent",
+                                      "stress_MPa", "t_source_s"}));
+    TS_REQUIRE(c.rows.size() == a.stress.size());
+    bool exact = true, noPoint = true, widths = true;
+    for (std::size_t i = 0; i < c.rows.size(); ++i) {
+        const QStringList &r = c.rows[i];
+        widths = widths && r.size() == 6;
+        if (r.size() != 6)
+            continue;
+        for (const QString &cell : r)
+            noPoint = noPoint && !cell.contains('.');
+        exact = exact && decimalComma(r[0]) == a.strain[i] && decimalComma(r[1]) == a.stress[i]
+                && decimalComma(r[5]) == a.imported.time[i];
+    }
+    TS_CHECK(noPoint);
+    TS_CHECK(exact);
+    TS_REQUIRE(widths);
+    TS_CHECK(c.rows[1][5] == "0,05");
+    // The "# " lines hold no semicolon, so a spreadsheet keeps each one in a
+    // single cell; and they say which style the file is in.
+    TS_CHECK(!c.comments.join('\n').contains(';'));
+    TS_CHECK(c.comments.join('\n').contains("semicolon between columns, comma for decimals"));
+}
+
+TS_CASE(the_curve_csv_with_tabs_keeps_the_decimal_mark_it_was_given)
+{
+    Session s = tension();
+    TS_REQUIRE(s.analysis().has_value());
+    const Analysis &a = *s.analysis();
+    // Lopsided on purpose: a writer that swapped the two would put the
+    // comma between columns here and pass a semicolon case.
+    const CsvCurve comma = readCsvAs(curveCsv(a, CsvFormat{'\t', ','}), '\t');
+    TS_REQUIRE(comma.rows.size() == a.stress.size() && comma.rows[1].size() == 6);
+    TS_CHECK(comma.rows[1][5] == "0,05");
+    TS_CHECK(decimalComma(comma.rows[1][1]) == a.stress[1]);
+    const CsvCurve point = readCsvAs(curveCsv(a, CsvFormat{'\t', '.'}), '\t');
+    TS_REQUIRE(point.rows.size() == a.stress.size() && point.rows[1].size() == 6);
+    TS_CHECK(point.rows[1][5] == "0.05");
+    TS_CHECK(point.rows[1][1].toDouble() == a.stress[1]);
+}
+
+TS_CASE(a_decimal_comma_between_comma_columns_is_refused_and_says_why)
+{
+    TS_CHECK(csvFormatProblem(CsvFormat{',', ','}).contains("comma"));
+    TS_CHECK(!csvFormatProblem(CsvFormat{'|', '.'}).isEmpty());
+    TS_CHECK(!csvFormatProblem(CsvFormat{';', ';'}).isEmpty());
+    TS_CHECK(csvFormatProblem(CsvFormat{',', '.'}).isEmpty());
+    TS_CHECK(csvFormatProblem(CsvFormat{';', ','}).isEmpty());
+    TS_CHECK(csvFormatProblem(CsvFormat{'\t', ','}).isEmpty());
+    Session s = tension();
+    TS_REQUIRE(s.analysis().has_value());
+    TS_CHECK(curveCsv(*s.analysis(), CsvFormat{',', ','}).isEmpty());
+}
+
+TS_CASE(each_csv_style_is_said_in_words)
+{
+    TS_CHECK(csvFormatInWords({',', '.'}) == "comma between columns, point for decimals");
+    TS_CHECK(csvFormatInWords({';', ','}) == "semicolon between columns, comma for decimals");
+    TS_CHECK(csvFormatInWords({'\t', '.'}) == "tab between columns, point for decimals");
+    TS_CHECK(csvFormatInWords({'\t', ','}) == "tab between columns, comma for decimals");
+}
+
 int main() { return ts::test::run(); }

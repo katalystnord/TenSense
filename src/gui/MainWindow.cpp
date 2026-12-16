@@ -30,6 +30,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSplitter>
+#include <QStandardItemModel>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -106,6 +107,11 @@ MainWindow::MainWindow(QWidget *parent)
 {
     setWindowTitle(QStringLiteral("%1 - %2")
                        .arg(ts::core::applicationName(), ts::core::applicationSubtitle()));
+    {
+        const ts::core::LoadedPreferences l = ts::core::loadPreferences();
+        m_prefs = l.preferences;
+        m_prefsProblem = l.problem;
+    }
 
     // --- Menus ----------------------------------------------------------------
     QMenu *file = menuBar()->addMenu(tr("&File"));
@@ -131,6 +137,9 @@ MainWindow::MainWindow(QWidget *parent)
         m_session.references.clear();
         refresh();
     });
+    file->addSeparator();
+    QAction *options = file->addAction(tr("&Options..."), this, &MainWindow::showOptions);
+    options->setMenuRole(QAction::PreferencesRole);
     file->addSeparator();
     file->addAction(tr("&Quit"), QKeySequence::Quit, qApp, &QApplication::quit);
     QMenu *help = menuBar()->addMenu(tr("&Help"));
@@ -625,8 +634,11 @@ void MainWindow::showSession()
     select(m_profile, m_session.profile);
     showShapeRows();
 
-    m_notices->setText(m_session.notices().join("\n"));
-    m_notices->setVisible(!m_session.notices().isEmpty());
+    QStringList notices = m_session.notices();
+    if (!m_prefsProblem.isEmpty())
+        notices << m_prefsProblem;
+    m_notices->setText(notices.join("\n"));
+    m_notices->setVisible(!notices.isEmpty());
     m_addUnlisted->setVisible(!m_session.unlisted().isEmpty());
     showNotes();
     showWindowFields();
@@ -1328,13 +1340,74 @@ void MainWindow::exportCurveCsv()
     if (!path.endsWith(".csv", Qt::CaseInsensitive))
         path += ".csv";
     QFile f(path);
-    const QByteArray bytes = ts::core::curveCsv(*a).toUtf8();
+    const QByteArray bytes = ts::core::curveCsv(*a, m_prefs.csv).toUtf8();
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(bytes) != bytes.size()) {
         m_notices->setText(tr("The curve was not exported: cannot write %1").arg(path));
         m_notices->setVisible(true);
         return;
     }
-    statusBar()->showMessage(tr("Curve written to %1").arg(path));
+    // The style is said where the file is written, with where to change it.
+    statusBar()->showMessage(tr("Curve written to %1, with %2 (File > Options)")
+                                 .arg(path, ts::core::csvFormatInWords(m_prefs.csv)));
+}
+
+void MainWindow::showOptions()
+{
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Options"));
+    auto *v = new QVBoxLayout(&dlg);
+    auto *group = new QGroupBox(tr("CSV files TenSense exports"));
+    auto *form = new QFormLayout(group);
+    auto *decimal = new QComboBox;
+    decimal->addItem(tr("Point (1.5)"), QString("."));
+    decimal->addItem(tr("Comma (1,5)"), QString(","));
+    auto *columns = new QComboBox;
+    columns->addItem(tr("Comma"), QString(","));
+    columns->addItem(tr("Semicolon"), QString(";"));
+    columns->addItem(tr("Tab"), QString("\t"));
+    form->addRow(tr("Decimal mark"), decimal);
+    form->addRow(tr("Between columns"), columns);
+    auto *note = new QLabel(tr(
+        "Spreadsheets set to Swedish, German, French and many other languages expect a comma "
+        "for decimals and a semicolon between columns, and read a file written otherwise into "
+        "one column. A comma for decimals needs a semicolon or a tab between columns.\n\n"
+        "Used by File > Export curve as CSV. Records always keep a point for decimals and a "
+        "comma between columns, as their specification says, so every program reads them "
+        "alike. ts-analyse takes --csv-decimal and --csv-separator instead."));
+    note->setWordWrap(true);
+    form->addRow(note);
+    v->addWidget(group);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    v->addWidget(buttons);
+
+    // A comma for decimals cannot share the comma between columns: that
+    // choice is greyed out, and taken off if it was the one chosen.
+    auto follow = [decimal, columns] {
+        const bool comma = decimal->currentData().toString() == ",";
+        if (auto *m = qobject_cast<QStandardItemModel *>(columns->model()))
+            m->item(0)->setEnabled(!comma);
+        if (comma && columns->currentIndex() == 0)
+            columns->setCurrentIndex(1);
+    };
+    decimal->setCurrentIndex(decimal->findData(QString(m_prefs.csv.decimal)));
+    columns->setCurrentIndex(columns->findData(QString(m_prefs.csv.separator)));
+    follow();
+    connect(decimal, &QComboBox::currentIndexChanged, &dlg, follow);
+
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    ts::core::Preferences p = m_prefs;
+    p.csv = {columns->currentData().toString().at(0), decimal->currentData().toString().at(0)};
+    if (const QString err = ts::core::savePreferences(p); !err.isEmpty()) {
+        m_notices->setText(tr("The options were not saved: %1").arg(err));
+        m_notices->setVisible(true);
+        return;
+    }
+    m_prefs = p;
+    m_prefsProblem.clear();
+    statusBar()->showMessage(tr("CSV exports: %1").arg(ts::core::csvFormatInWords(p.csv)));
 }
 
 void MainWindow::exportPmd()

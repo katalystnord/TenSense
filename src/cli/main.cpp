@@ -99,10 +99,31 @@ int main(int argc, char *argv[])
     const QCommandLineOption pmdOpt("pmd", "Tension: write the test as JSON-LD for Platform MaterialDigital (PMDco 3.1.2, TTO 3.0.0).", "path");
     const QCommandLineOption vtpOpt("vtp", "Write the analysed curve as VTK XML PolyData (.vtp), for VTK tools such as GridForge and PyVista.", "path");
     const QCommandLineOption curveCsvOpt("curve-csv", "Write the analysed curve as CSV, one row per sample, for spreadsheets (\"-\" for standard output).", "path");
+    const QCommandLineOption csvSepOpt("csv-separator", "For --curve-csv: comma (the default), semicolon or tab between columns. The window's File > Options are not read here, so a script writes the same file on every machine.", "separator");
+    const QCommandLineOption csvDecOpt("csv-decimal", "For --curve-csv: point (the default) or comma for decimals. A comma needs --csv-separator semicolon or tab.", "mark");
     parser.addOptions({specimenOpt, profileOpt, listOpt, forceOpt, extOpt, forceUnitOpt, extUnitOpt, timeOpt, timeUnitOpt, areaOpt,
                        gaugeOpt, widthOpt, thicknessOpt, spanOpt, loadingSpanOpt, deflectionAtOpt,
-                       complianceOpt, jsonOpt, csvOpt, freecadOpt, vtpOpt, curveCsvOpt, pmdOpt, recordOpt});
+                       complianceOpt, jsonOpt, csvOpt, freecadOpt, vtpOpt, curveCsvOpt, csvSepOpt, csvDecOpt,
+                       pmdOpt, recordOpt});
     parser.process(app);
+
+    // The CSV style, checked before any work is done.
+    ts::core::CsvFormat csvFormat;
+    if (parser.isSet(csvSepOpt)) {
+        const QString v = parser.value(csvSepOpt);
+        csvFormat.separator = v == "comma" ? QChar(',') : v == "semicolon" ? QChar(';')
+                              : v == "tab" ? QChar('\t') : QChar('?');
+        if (csvFormat.separator == '?')
+            return refuse("--csv-separator is comma, semicolon or tab, not \"" + v + "\"");
+    }
+    if (parser.isSet(csvDecOpt)) {
+        const QString v = parser.value(csvDecOpt);
+        csvFormat.decimal = v == "point" ? QChar('.') : v == "comma" ? QChar(',') : QChar('?');
+        if (csvFormat.decimal == '?')
+            return refuse("--csv-decimal is point or comma, not \"" + v + "\"");
+    }
+    if (const QString why = ts::core::csvFormatProblem(csvFormat); !why.isEmpty())
+        return refuse(why);
 
     if (parser.isSet(listOpt)) {
         for (const QString &id : ts::core::shippedProfiles()) {
@@ -245,7 +266,7 @@ int main(int argc, char *argv[])
     if (parser.isSet(vtpOpt) && !writeFile(parser.value(vtpOpt), ts::core::curveVtp(*session.analysis()).toUtf8()))
         return refuse("cannot write " + parser.value(vtpOpt));
     if (parser.isSet(curveCsvOpt)
-        && !writeFile(parser.value(curveCsvOpt), ts::core::curveCsv(*session.analysis()).toUtf8()))
+        && !writeFile(parser.value(curveCsvOpt), ts::core::curveCsv(*session.analysis(), csvFormat).toUtf8()))
         return refuse("cannot write " + parser.value(curveCsvOpt));
     if (parser.value(jsonOpt) == "-" || parser.value(csvOpt) == "-" || parser.value(curveCsvOpt) == "-")
         return 0;  // standard output carries the document; no table around it

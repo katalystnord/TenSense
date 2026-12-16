@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Preferences.h"
 #include "core/Session.h"
 #include "gui/AnnotatedChart.h"
 
@@ -58,6 +59,7 @@ public slots:
     void exportFreecad();
     void exportVtp();
     void exportCurveCsv();
+    void showOptions();
     void addReference();
     void exportPmd();
 
@@ -128,6 +130,11 @@ private:
     QAction *m_saveRecord = nullptr, *m_exportReport = nullptr, *m_exportChart = nullptr;
     QAction *m_exportFreecad = nullptr, *m_exportVtp = nullptr, *m_exportCurveCsv = nullptr;
     QAction *m_addReference = nullptr, *m_clearReferences = nullptr, *m_exportPmd = nullptr;
+
+    // How exports are written (File > Options), kept between sessions. A
+    // file that could not be used is said in the notices, never used.
+    ts::core::Preferences m_prefs;
+    QString m_prefsProblem;
 };
 
 } // namespace ts::gui

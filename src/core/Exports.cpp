@@ -331,8 +331,11 @@ QString curveVtp(const Analysis &a)
     return x;
 }
 
-QString curveCsv(const Analysis &a)
+QString curveCsv(const Analysis &a, const CsvFormat &format)
 {
+    if (!csvFormatProblem(format).isEmpty())
+        return {};
+    const QChar sep = format.separator;
     const auto &F = a.imported.input.force;
     const auto &T = a.imported.time;
     const bool time = !T.empty();
@@ -344,8 +347,10 @@ QString curveCsv(const Analysis &a)
         if (r.value("status").toString() != "determined")
             continue;
         const QJsonObject rep = r.value("reported").toObject();
-        found << r.value("id").toString() + " = " + rep.value("value").toString() + " "
-                     + rep.value("unit").toString();
+        QString value = rep.value("value").toString();
+        if (format.decimal == ',')
+            value.replace('.', ',');
+        found << r.value("id").toString() + " = " + value + " " + rep.value("unit").toString();
     }
 
     QString out;
@@ -353,30 +358,42 @@ QString curveCsv(const Analysis &a)
            + ", analysed with " + a.profile.id + " " + a.profile.profileVersion + ".\n";
     out += "# " + conformityLine(a) + ".\n";
     if (!found.isEmpty())
-        out += "# Results as reported: " + found.join("; ") + ".\n";
-    out += "# Derived; the test record is the record. One row per analysed sample. "
-           "strain (1), stress_Pa and force_N are the SI data; strain_percent and stress_MPa "
-           "are for plotting";
-    out += time ? QString("; t_source_s is the machine's own time (its zero, from \"%1\")")
+        // Joined by a word, never the separator, so each "# " line stays
+        // in one cell of a spreadsheet.
+        out += "# Results as reported: " + found.join(" | ") + ".\n";
+    // No semicolon in these lines: in a semicolon file it would split the
+    // line across cells.
+    out += "# Derived: the test record is the record. One row per analysed sample. "
+           "strain (1), stress_Pa and force_N are the SI data. strain_percent and stress_MPa "
+           "are for plotting.";
+    out += time ? QString(" t_source_s is the machine's own time (its zero, from \"%1\").")
                       .arg(a.imported.timeColumn)
                 : QString();
-    out += ". An empty cell is a value that is not a number.\n";
+    out += " An empty cell is a value that is not a number. Style: " + csvFormatInWords(format)
+           + ".\n";
 
     // The data: the shortest text that reads back as the same double (0.05,
     // not 0.050000000000000003 as 17 digits would write it). For plotting:
     // 8 digits, more than a chart can show, so 0.5 MPa is not 0.49999999999999994.
-    auto cell = [](double v, int digits = QLocale::FloatingPointShortest) {
-        return std::isfinite(v) ? QString::number(v, 'g', digits) : QString();
+    auto cell = [&](double v, int digits = QLocale::FloatingPointShortest) {
+        if (!std::isfinite(v))
+            return QString();
+        QString t = QString::number(v, 'g', digits);
+        if (format.decimal == ',')
+            t.replace('.', ',');
+        return t;
     };
-    out += "strain,stress_Pa,force_N,strain_percent,stress_MPa";
-    out += time ? ",t_source_s\n" : "\n";
+    QStringList header{"strain", "stress_Pa", "force_N", "strain_percent", "stress_MPa"};
+    if (time)
+        header << "t_source_s";
+    out += header.join(sep) + '\n';
     for (std::size_t i = 0; i < n; ++i) {
         const double e = a.strain[i], sigma = a.stress[i];
         QStringList row{cell(e), cell(sigma), cell(i < F.size() ? F[i] : NAN), cell(e * 100.0, 8),
                         cell(sigma * 1e-6, 8)};
         if (time)
             row << cell(i < T.size() ? T[i] : NAN);
-        out += row.join(',') + '\n';
+        out += row.join(sep) + '\n';
     }
     return out;
 }

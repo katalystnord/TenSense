@@ -12,11 +12,18 @@
 // on a real testXpert export whose header holds the specimen's size.
 
 #include "gui/MainWindow.h"
+#include "core/Preferences.h"
 
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QPushButton>
+#include <QStandardItemModel>
+#include <QStatusBar>
+#include <QTemporaryDir>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -112,6 +119,47 @@ void answerFileDialog(const QString &path)
         }
     };
     QTimer::singleShot(0, [attempt] { (*attempt)(60); });
+}
+
+// Acts on the dialog titled `title` that is about to open, as a person
+// would: `act` reads and sets its controls, and says whether to press OK
+// (true) or Cancel (false). `seen` is set once the dialog was found.
+void answerDialog(const QString &title, std::function<bool(QDialog *)> act, bool *seen)
+{
+    auto attempt = std::make_shared<std::function<void(int)>>();
+    *attempt = [title, act, seen, attempt](int left) {
+        auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!d || d->windowTitle() != title) {
+            if (left > 0)
+                QTimer::singleShot(50, [attempt, left] { (*attempt)(left - 1); });
+            return;
+        }
+        *seen = true;
+        const bool ok = act(d);
+        auto *box = d->findChild<QDialogButtonBox *>();
+        if (box && box->button(ok ? QDialogButtonBox::Ok : QDialogButtonBox::Cancel))
+            box->button(ok ? QDialogButtonBox::Ok : QDialogButtonBox::Cancel)->click();
+        else
+            ok ? d->accept() : d->reject();
+    };
+    QTimer::singleShot(0, [attempt] { (*attempt)(60); });
+}
+
+// Chooses the item of a combo box whose text is `text`, as a click would.
+bool chooseItem(QComboBox *c, const QString &text)
+{
+    const int i = c ? c->findText(text) : -1;
+    if (i < 0)
+        return false;
+    c->setCurrentIndex(i);
+    return true;
+}
+
+bool itemEnabled(QComboBox *c, const QString &text)
+{
+    auto *m = c ? qobject_cast<QStandardItemModel *>(c->model()) : nullptr;
+    const int i = c ? c->findText(text) : -1;
+    return m && i >= 0 && m->item(i)->isEnabled();
 }
 
 // With TS_WALKTHROUGH_SHOTS=<dir>, the window as the user sees it at each
@@ -228,12 +276,134 @@ void followToAnalysis(ts::gui::MainWindow &w)
 
 } // namespace
 
+// No case reads or writes the real preferences file: each starts with
+// none, in a folder of its own.
+QString prefs()
+{
+    static QTemporaryDir config;
+    return config.filePath("preferences.json");
+}
+
 class MainWindowWalkthrough : public QObject
 {
     Q_OBJECT
 
 private slots:
-    void initTestCase() { ts::gui::MainWindow::setNativeDialogs(false); }
+    void initTestCase()
+    {
+        ts::gui::MainWindow::setNativeDialogs(false);
+        ts::core::setPreferencesPathForTesting(prefs());
+    }
+    void init() { QFile::remove(prefs()); }
+
+    // The CSV style is chosen once in File > Options and kept: a comma for
+    // decimals moves the columns to semicolons and greys out the comma there,
+    // the exported curve is written that way and the status bar says so, and
+    // the next window opens with the same choice.
+    void choose_the_csv_style_in_options_and_it_is_kept()
+    {
+        QTemporaryDir tmp;
+        ts::gui::MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        followToAnalysis(w);
+        if (QTest::currentTestFailed())
+            return;
+        QAction *options = menuItem(&w, "File", "Options...");
+        QVERIFY2(options && options->isEnabled(), "no File > Options...");
+
+        bool seen = false;
+        QString said, columnsAfter;
+        bool commaGreyed = false;
+        answerDialog("Options", [&](QDialog *d) {
+            for (QLabel *l : d->findChildren<QLabel *>())
+                said += l->text() + "\n";
+            QComboBox *dec = labelled<QComboBox>(d, "Decimal mark");
+            QComboBox *sep = labelled<QComboBox>(d, "Between columns");
+            if (!dec || !sep || sep->currentText() != "Comma")
+                return false;
+            chooseItem(dec, "Comma (1,5)");
+            shot(d, "options-csv-style");
+            columnsAfter = sep->currentText();
+            commaGreyed = !itemEnabled(sep, "Comma");
+            return true;
+        }, &seen);
+        options->trigger();
+        QVERIFY2(seen, "File > Options... opened no dialog titled Options");
+        QVERIFY2(said.contains("Swedish"), qPrintable(said));
+        QVERIFY2(said.contains("Records"), qPrintable(said));
+        QCOMPARE(columnsAfter, QStringLiteral("Semicolon"));
+        QVERIFY2(commaGreyed, "a comma between columns is still offered with a decimal comma");
+
+        answerFileDialog(tmp.path() + "/ro-curve.csv");
+        menuItem(&w, "File", "Export curve as CSV...")->trigger();
+        const QString table = QString::fromUtf8(bytesOf(tmp.path() + "/ro-curve.csv"));
+        QVERIFY2(table.contains("\nstrain;stress_Pa;force_N;strain_percent;stress_MPa;t_source_s\n"),
+                 qPrintable(table.left(900)));
+        QVERIFY2(table.contains(";0,05\n"), qPrintable(table.left(900)));
+        const QString status = w.statusBar()->currentMessage();
+        QVERIFY2(status.contains("semicolon between columns, comma for decimals")
+                     && status.contains("File > Options"),
+                 qPrintable(status));
+
+        // The next window: the same choice, read back from its own dialog.
+        ts::gui::MainWindow next;
+        bool seen2 = false;
+        QString decimal2, columns2;
+        answerDialog("Options", [&](QDialog *d) {
+            decimal2 = labelled<QComboBox>(d, "Decimal mark")->currentText();
+            columns2 = labelled<QComboBox>(d, "Between columns")->currentText();
+            return false;
+        }, &seen2);
+        QVERIFY(menuItem(&next, "File", "Options..."));
+        menuItem(&next, "File", "Options...")->trigger();
+        QVERIFY(seen2);
+        QCOMPARE(decimal2, QStringLiteral("Comma (1,5)"));
+        QCOMPARE(columns2, QStringLiteral("Semicolon"));
+    }
+
+    // Cancel changes nothing: the curve keeps TenSense's own style.
+    void cancelling_options_changes_nothing()
+    {
+        QTemporaryDir tmp;
+        ts::gui::MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        followToAnalysis(w);
+        if (QTest::currentTestFailed())
+            return;
+        bool seen = false;
+        answerDialog("Options", [&](QDialog *d) {
+            chooseItem(labelled<QComboBox>(d, "Between columns"), "Tab");
+            return false;
+        }, &seen);
+        QAction *options = menuItem(&w, "File", "Options...");
+        QVERIFY2(options, "no File > Options...");
+        options->trigger();
+        QVERIFY(seen);
+        QVERIFY(!QFile::exists(prefs()));
+        answerFileDialog(tmp.path() + "/c.csv");
+        menuItem(&w, "File", "Export curve as CSV...")->trigger();
+        QVERIFY(bytesOf(tmp.path() + "/c.csv").contains("\nstrain,stress_Pa,"));
+    }
+
+    // A preferences file TenSense cannot use is said on screen, never used
+    // in silence.
+    void a_damaged_preferences_file_is_said_on_screen()
+    {
+        QFile f(prefs());
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("{ not json");
+        f.close();
+        ts::gui::MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        bool said = false;
+        for (QLabel *l : w.findChildren<QLabel *>())
+            said = said || (l->isVisible() && l->text().contains("preferences")
+                            && l->text().contains("not used"));
+        QVERIFY2(said, "a damaged preferences file is not mentioned on screen");
+    }
 
     void the_window_names_the_application_and_what_it_is()
     {

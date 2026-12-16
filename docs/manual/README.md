@@ -316,9 +316,21 @@ when the file had a time column. A few lines starting with `#` come first
 and say where the curve came from and what was found; a spreadsheet shows
 them as text above the table, and in Python
 `pandas.read_csv(path, comment="#")` skips them. An empty cell is a value
-that is not a number, never a zero. The numbers use a point for the
-decimal and a comma between columns; a spreadsheet set to a comma decimal
-asks how to read them, or use its import dialog.
+that is not a number, never a zero.
+
+**The CSV style is yours to choose, in File > Options.** TenSense's own is
+a point for decimals and a comma between columns. A spreadsheet set to
+Swedish, German, French and many other languages expects a comma for
+decimals and a semicolon between columns, and reads anything else into
+one column: choose **Decimal mark: Comma (1,5)** there, and the columns
+move to semicolons on their own (a comma cannot be both). A tab between
+columns is offered too. The choice is kept for the next session, in
+`~/.config/TenSense/preferences.json` on Linux, and the status bar names
+the style each time a curve is written. Records are not affected: their
+files always keep a point and a comma, as their specification says, so
+every program reads every record alike. If the preferences file cannot be
+used (damaged, or from a newer TenSense), the window says so and uses
+TenSense's own until you choose again.
 
 **File > Export for FreeCAD and CalculiX...** writes three files:
 
@@ -376,7 +388,10 @@ ts-analyse --profile iso-604-2002 --width "10 mm" --thickness "4 mm" \
 ```
 
 `--curve-csv <file>`, `--freecad <name>`, `--vtp <file>` and
-`--pmd <file>` write the exports above; `--record <folder>` saves the test as a record.
+`--pmd <file>` write the exports above; `--csv-decimal comma` with
+`--csv-separator semicolon` (or `tab`) writes the curve CSV in the
+European style. ts-analyse does not read the window's options, so a
+script writes the same file on every machine; `--record <folder>` saves the test as a record.
 
 When something is missing, ts-analyse says what, in the window's words,
 with the option that supplies it.

@@ -13,6 +13,7 @@
 //    PyVista, ParaView).
 //  - The analysed curve as CSV, for spreadsheets and scripts.
 
+#include "core/Preferences.h"
 #include "core/Session.h"
 
 #include <QString>
@@ -61,8 +62,9 @@ QString curveVtp(const Analysis &a);
 // (1), stress_Pa, force_N at full precision, strain_percent and stress_MPa
 // for plotting, and t_source_s (the machine's own time) when the import
 // kept one. A value that is not a finite number is an empty cell; its row
-// stays, so row n is sample n.
-QString curveCsv(const Analysis &a);
+// stays, so row n is sample n. format: the separator and decimal mark (the
+// preference); empty when csvFormatProblem() refuses it.
+QString curveCsv(const Analysis &a, const CsvFormat &format = {});
 
 // The test as JSON-LD for Platform MaterialDigital: PMD Core Ontology
 // (PMDco 3.1.2) and the Tensile Test Ontology (TTO 3.0.0), measurement

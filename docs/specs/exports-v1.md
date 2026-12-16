@@ -82,29 +82,43 @@ alone made the curve look right when opened; opened in ParaView 6.1, the
 ## 3a. The analysed curve as CSV (added 2026-12-16)
 
 For spreadsheets and scripts, which is where a curve from a testing
-machine usually goes. UTF-8, a comma between columns, a point for the
-decimal.
+machine usually goes. UTF-8. **The style is a preference** (File >
+Options; `--csv-separator`, `--csv-decimal` on the command line): a comma,
+semicolon or tab between columns, and a point or comma for decimals; a
+comma for both is refused. The default is a comma between columns and a
+point for decimals. Below, "the separator" is whichever was chosen.
 
 1. **Lines starting `# `** come first: TenSense's version, the data file
    and its SHA-256, the procedure and its version; the conformity line;
-   the results as reported (`Rm = 500 MPa; ...`); and what the columns
-   are. A reader skipping `#` lines (`pandas.read_csv(..., comment="#")`)
+   the results as reported (`Rm = 500 MPa | ...`); what the columns
+   are; and the style in words (`Style: semicolon between columns, comma
+   for decimals`). They hold no semicolon, so in a semicolon file each
+   stays in one cell; with a decimal comma, the reported results use one
+   too. A reader skipping `#` lines (`pandas.read_csv(..., comment="#")`)
    finds the header next.
-2. **One header row**: `strain,stress_Pa,force_N,strain_percent,stress_MPa`,
-   then `,t_source_s` only when the import kept the machine's own time
+2. **One header row**: `strain`, `stress_Pa`, `force_N`, `strain_percent`,
+   `stress_MPa` joined by the separator, then `t_source_s` only when the import kept the machine's own time
    (test record, section 12). The column is absent, not empty, when there
    was none: an empty column reads as a time that was lost.
 3. **One row per analysed sample**, in order, so row n is sample n beside
    the record's channels. `strain` (1), `stress_Pa`, `force_N` and
    `t_source_s` are written in the shortest form that reads back as the
-   same double (`0.05`, not `0.050000000000000003`); `strain_percent` and
+   same double (`0.05`, not `0.050000000000000003`; `0,05` with a decimal
+   comma); `strain_percent` and
    `stress_MPa` at 8 significant digits, for plotting. Compression and
    bending are positive, as analysed.
 4. **A value that is not a finite number is an empty cell**, never `0`,
    `nan` or `inf`, and its row stays.
 
 `File > Export curve as CSV...`; `ts-analyse --curve-csv <path>` (`-` for
-standard output).
+standard output). The preference applies to this export only: a record's
+files keep the format of the test record specification.
+
+Preferences are kept in `preferences.json` in TenSense's configuration
+folder (`~/.config/TenSense/` on Linux): `{"format":
+"tensense-preferences", "version": 1, "csv": {"separator":
+"comma|semicolon|tab", "decimal": "point|comma"}}`. A file that is damaged,
+newer or holds a refused value is said on screen and not used.
 
 ## 4. Checked against the programs themselves
 

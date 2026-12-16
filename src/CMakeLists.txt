@@ -30,6 +30,7 @@ endforeach()
 add_library(ts_core STATIC
     core/Annotations.cpp
     core/Exports.cpp
+    core/Preferences.cpp
     core/ApplicationInfo.cpp
     core/Import.cpp
     core/Profile.cpp
